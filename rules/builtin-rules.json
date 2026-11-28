@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "name": "吉尔总控中心内置规则包",
+  "updatedAt": "2026-11-28",
+  "hardProtectedSelectors": [
+    "#jier-hub-root",
+    "[data-jier-hub-own]",
+    "#top-bar",
+    "#top-settings-holder",
+    "#sheld",
+    "#chat",
+    "#form_sheld",
+    "#send_form",
+    "#send_textarea",
+    "#send_but",
+    "#mes_stop",
+    "#extensionsMenu",
+    "#extensionsMenuButton",
+    "#options",
+    "#options_button",
+    "#left-nav-panel",
+    "#right-nav-panel",
+    "#character_popup",
+    "#dialogue_popup",
+    "#shadow_popup",
+    "#world_popup",
+    ".popup",
+    ".popup-overlay",
+    ".drawer-content",
+    "#extensions_settings",
+    "#extensions_settings2",
+    "#rm_extensions_block"
+  ],
+  "ignoreSelectors": [
+    "#toast-container",
+    ".toast",
+    ".toastr",
+    ".tippy-box",
+    "[data-tippy-root]",
+    ".context-menu",
+    ".ctx-menu",
+    ".fancybox__container",
+    ".fancybox-container",
+    "#loading-overlay",
+    "#preloader",
+    "#bg1",
+    "#bg_custom",
+    "#movingDivs",
+    "immersive-translate-root",
+    "[id*='immersive-translate']",
+    "[class*='immersive-translate']",
+    "grammarly-desktop-integration",
+    "[data-grammarly-shadow-root]",
+    "[id*='bitwarden']",
+    "[id*='1password']",
+    "[id*='lastpass']",
+    "[id*='deepl']",
+    ".monaco-hover"
+  ],
+  "knownRules": [
+    {
+      "ruleId": "builtin_st_chat_jumper",
+      "name": "楼层跳转条 (Chat Jumper)",
+      "selectors": [
+        "#st-chat-jumper",
+        ".st-chat-jumper-bar",
+        "[id*='chat-jumper'][id*='float']",
+        "[class*='chat-jumper']"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": true,
+      "drawerKeywords": ["Chat Jumper", "楼层跳转", "ST-Chat-Jumper"],
+      "recommendedPlacement": "desktop",
+      "notes": "长条跳转控件，推荐桌面等比缩放或按需收纳"
+    },
+    {
+      "ruleId": "builtin_groupworld",
+      "name": "暮羽助手 (GroupWorld)",
+      "selectors": [
+        "#groupworld-fab",
+        "[id*='groupworld'][id*='ball']",
+        "[class*='groupworld'][class*='float']",
+        "[class*='muyu'][class*='ball']"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": false,
+      "drawerKeywords": ["GroupWorld", "Group World", "暮羽"],
+      "recommendedPlacement": "dock"
+    },
+    {
+      "ruleId": "builtin_omnitracker",
+      "name": "监控胶囊 (OmniTracker)",
+      "selectors": [
+        "#omnitracker-capsule",
+        "[id*='omnitracker']",
+        "[class*='omnitracker'][class*='float']"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": true,
+      "drawerKeywords": ["OmniTracker", "监控"],
+      "recommendedPlacement": "desktop",
+      "notes": "含实时 Token 数字，建议保留原视觉"
+    },
+    {
+      "ruleId": "builtin_realmap",
+      "name": "实景地图 (RealMap)",
+      "selectors": [
+        "[id*='realmap'][id*='ball']",
+        "[id*='realmap'][id*='fab']",
+        "[class*='realmap'][class*='float']"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": false,
+      "drawerKeywords": ["RealMap", "地图"],
+      "recommendedPlacement": "dock"
+    },
+    {
+      "ruleId": "builtin_rbq_draw",
+      "name": "绘图助手 (RBQ Draw)",
+      "selectors": [
+        "[id*='rbq'][id*='ball']",
+        "[id*='rbq'][id*='float']",
+        "[class*='rbq-draw'][class*='float']"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": false,
+      "drawerKeywords": ["RBQ", "Draw", "绘图"],
+      "recommendedPlacement": "dock"
+    },
+    {
+      "ruleId": "builtin_baibai_tools",
+      "name": "白白工具箱 (BaiBai)",
+      "selectors": [
+        "[id*='baibai'][id*='ball']",
+        "[id*='baibai'][id*='float']",
+        "[class*='baibai'][class*='float']"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": false,
+      "drawerKeywords": ["BaiBai", "白白"],
+      "recommendedPlacement": "dock"
+    },
+    {
+      "ruleId": "builtin_littlewhitebox",
+      "name": "小白X (LittleWhiteBox)",
+      "selectors": [
+        "#xiaobaix-float-btn",
+        "[id*='xiaobaix'][id*='float']",
+        "[id*='littlewhitebox'][id*='float']",
+        "[class*='xiaobaix'][class*='ball']"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": false,
+      "drawerKeywords": ["LittleWhiteBox", "小白X", "小白"],
+      "recommendedPlacement": "dock"
+    },
+    {
+      "ruleId": "builtin_inject_manager",
+      "name": "注入管理器 (InjectManager)",
+      "selectors": [
+        "#inject-manager-button",
+        "#inject_manager_counter",
+        "[id*='inject-manager']"
+      ],
+      "triggerMode": "click",
+      "preserveOriginalVisual": true,
+      "drawerKeywords": ["Inject Manager", "InjectManager", "注入"],
+      "recommendedPlacement": "dock"
+    },
+    {
+      "ruleId": "builtin_ilb_worldbook",
+      "name": "世界书悬浮球 (ILB)",
+      "selectors": [
+        "#ilb-floating-ball",
+        "[id*='ilb'][id*='ball']",
+        "[class*='ilb'][class*='float']"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": false,
+      "drawerKeywords": ["ILB", "世界书"],
+      "recommendedPlacement": "dock"
+    },
+    {
+      "ruleId": "builtin_erii_storybook",
+      "name": "绘梨衣的故事本",
+      "selectors": [
+        "#erii-storybook-v3 .esb-orb",
+        "button.esb-orb"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": false,
+      "drawerKeywords": ["绘梨衣", "故事本"],
+      "recommendedPlacement": "dock"
+    },
+    {
+      "ruleId": "builtin_twintail",
+      "name": "双马尾插件",
+      "selectors": [
+        "#twintail-floating-fab"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": false,
+      "drawerKeywords": ["双马尾"],
+      "recommendedPlacement": "dock"
+    },
+    {
+      "ruleId": "builtin_mirrortranslate",
+      "name": "镜译 (MirrorTranslate)",
+      "selectors": [
+        "#jingyi-translator-floating-button"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": true,
+      "drawerKeywords": ["MirrorTranslate", "镜译", "翻译"],
+      "recommendedPlacement": "desktop"
+    },
+    {
+      "ruleId": "builtin_dlph",
+      "name": "斗罗小手机",
+      "shadowHost": "#dlph-host",
+      "selectors": [
+        "button.ph-fab",
+        ".ph-fab"
+      ],
+      "triggerMode": "click",
+      "preserveOriginalVisual": false,
+      "drawerKeywords": ["斗罗小手机", "酒馆助手"],
+      "recommendedPlacement": "dock",
+      "notes": "open Shadow DOM 结构，内部按钮为 button.ph-fab"
+    },
+    {
+      "ruleId": "builtin_baibai_book",
+      "name": "柏宝书",
+      "shadowHost": "#bbs-app-host",
+      "selectors": [
+        ".bbs-orb"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": false,
+      "drawerKeywords": ["柏宝书", "BaiBai"],
+      "recommendedPlacement": "dock",
+      "notes": "open Shadow DOM 结构（display:contents 宿主），内部悬浮书签球为 .bbs-orb"
+    }
+  ]
+}
