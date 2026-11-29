@@ -140,7 +140,7 @@ export class AutoArranger {
 
     /**
      * 视口边界钳制：窗口缩放或手机横竖屏切换时，自动把飞出屏幕外的桌面保留球拽回可视区域
-     * 注意：绝不把“原本由原插件自行贴边半隐藏（如柏宝书右边缘探头）”的自由球误判出界并强行写死 customPos！
+     * 注意：绝不把“原本由原插件自行贴边半隐藏的自由球”误判出界并强行写死 customPos！
      */
     clampDesktopBallsToViewport() {
         const deviceLayout = this.storage.getDeviceLayout();

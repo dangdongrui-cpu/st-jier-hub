@@ -178,7 +178,7 @@ export class StyleEngine {
             const curItem = this.storage.getDeviceLayout().items[ballId];
             if (!curItem?.customPos) return;
 
-            // 若原球通过内联 style.left/top (px) 计算拖动起点（如双马尾、绘梨衣），在 mousedown 前先同步为当前可视位置，避免解锁瞬间瞬移回老位置
+            // 若原球通过内联 style.left/top (px) 计算拖动起点，在 mousedown 前先同步为当前可视位置，避免解锁瞬间瞬移回老位置
             try {
                 const rect = el.getBoundingClientRect();
                 if (el.style.left && /^-?\d+(\.\d+)?px$/i.test(el.style.left.trim())) {
@@ -957,7 +957,7 @@ export class StyleEngine {
             const needIdleHover = Boolean(item.idleFade || item.idleShrink);
             const needScaleCss = Math.abs(scaleVal - 1) > 0.005 || Boolean(item.idleShrink);
 
-            // 若 Shadow Host 为 display:contents（如柏宝书 #bbs-app-host），宿主本身不产生盒模型，z-index 必须直接作用于内部悬浮球
+            // 若 Shadow Host 为 display:contents，宿主本身不产生盒模型，z-index 必须直接作用于内部悬浮球
             let shadowHostIsContents = false;
             if (isShadowBall && shadowHost) {
                 try {

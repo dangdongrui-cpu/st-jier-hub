@@ -349,7 +349,7 @@ export class StorageManager {
                 }
             }
         }
-        // 兼容迁移：清理易变 Vue data-v-* 构建哈希属性，并升级旧版柏宝书选择器为 .bbs-orb + pointer 触发
+        // 兼容迁移：清理易变 Vue data-v-* 构建哈希属性，并升级旧版 Shadow DOM 书签球选择器与触发模式
         for (const prof of Object.values(this.state.profiles || {})) {
             if (prof?.fingerprint?.dataAttrs && typeof prof.fingerprint.dataAttrs === 'object') {
                 for (const key of Object.keys(prof.fingerprint.dataAttrs)) {

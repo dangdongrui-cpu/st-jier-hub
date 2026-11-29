@@ -77,7 +77,7 @@ export class ActionBridge {
             isPrimary: true,
         };
 
-        // 临时屏蔽合成事件触发 setPointerCapture/releasePointerCapture 导致的 NotFoundError（兼容柏宝书、斗罗小手机等拖拽球）
+        // 临时屏蔽合成事件触发 setPointerCapture/releasePointerCapture 导致的 NotFoundError（兼容各类带指针捕获的拖拽悬浮球）
         const hadOwnCapture = Object.prototype.hasOwnProperty.call(target, 'setPointerCapture');
         const origCapture = target.setPointerCapture;
         const hadOwnRelease = Object.prototype.hasOwnProperty.call(target, 'releasePointerCapture');
@@ -163,21 +163,27 @@ export class ActionBridge {
     openPluginSettingsPage(ballId) {
         const profile = this.storage.state.profiles[ballId];
         if (!profile) return false;
+        const cleanName = String(profile.name || '').replace(/^(?:打开|开启|展开|显示\/隐藏|切换)\s*/u, '').trim();
+        const idStem = String(profile.fingerprint?.id || '')
+            .replace(/[-_]+(?:fab|ball|btn|button|float|floating|toggle|orb)$/i, '')
+            .trim();
         const keywords = [
             ...(profile.advanced?.drawerKeywords || []),
             profile.name,
+            cleanName,
             profile.fingerprint?.id,
-        ].filter(Boolean);
+            idStem,
+        ].filter((k) => k && k.length >= 2);
 
         const ok = this.host.openExtensionDrawer(keywords);
         if (!ok) {
-            this.host.notify(`未在扩展抽屉中匹配到“${profile.name}”的设置折叠栏，可在单球高级设置中手动指定匹配关键词`, 'info');
+            this.host.notify(`未在扩展抽屉中匹配到“${profile.name}”的设置折叠栏`, 'info');
         }
         return ok;
     }
 
     /**
-     * 找到锁死目标球层叠上下文的顶层插件专属容器（挂在 body 下的非酒馆公共容器，如 #erii-storybook-v3）
+     * 找到锁死目标球层叠上下文的顶层插件专属容器（挂在 body 下的非酒馆公共容器）
      */
     _findPluginOwnTrappingWrapper(el) {
         const sharedIds = new Set(['sheld', 'movingDivs', 'form_sheld', 'top-bar', 'chat', 'top-settings-holder']);
@@ -194,7 +200,7 @@ export class ActionBridge {
 
     /**
      * 同步所有受管球的“层级突破”状态：
-     * - 若被插件专属外壳（如 #erii-storybook-v3）锁死：使用无侵入“外壳 Z 代理”（不剥离 DOM，100% 保留父级作用域 CSS 与变量，绝不消失！）
+     * - 若被第三方插件专属外壳锁死：使用无侵入“外壳 Z 代理”（不剥离 DOM，100% 保留父级作用域 CSS 与变量，绝不消失！）
      * - 若被酒馆公共容器（如 #sheld）锁死：提权至 document.body，且提权前自动快照计算样式防止样式丢失；取消时无痕归还
      */
     syncAllElevations() {
@@ -238,7 +244,7 @@ export class ActionBridge {
             // Shadow DOM 内的球已由 StyleEngine 直接在宿主控 z-index，无需拆出 Shadow DOM
             if (this.detector.getShadowHost(el)) continue;
 
-            // 方案 A（首选无损）：属于插件自带的独立壳子（如 #erii-storybook-v3），直接给壳子挂 Z 代理，不搬 DOM！
+            // 方案 A（首选无损）：属于第三方插件自带的独立外壳容器，直接给壳子挂 Z 代理，不搬 DOM！
             const ownWrapper = this._findPluginOwnTrappingWrapper(el);
             if (ownWrapper) {
                 ownWrapper.setAttribute('data-jier-z-proxy-for', ballId);

@@ -60,7 +60,7 @@
   "knownRules": [
     {
       "ruleId": "builtin_st_chat_jumper",
-      "name": "楼层跳转条 (Chat Jumper)",
+      "name": "楼层跳转条",
       "selectors": [
         "#st-chat-jumper",
         ".st-chat-jumper-bar",
@@ -69,13 +69,13 @@
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": true,
-      "drawerKeywords": ["Chat Jumper", "楼层跳转", "ST-Chat-Jumper"],
+      "drawerKeywords": ["楼层跳转"],
       "recommendedPlacement": "desktop",
       "notes": "长条跳转控件，推荐桌面等比缩放或按需收纳"
     },
     {
       "ruleId": "builtin_groupworld",
-      "name": "暮羽助手 (GroupWorld)",
+      "name": "扩展助手球",
       "selectors": [
         "#groupworld-fab",
         "[id*='groupworld'][id*='ball']",
@@ -84,12 +84,12 @@
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": false,
-      "drawerKeywords": ["GroupWorld", "Group World", "暮羽"],
+      "drawerKeywords": [],
       "recommendedPlacement": "dock"
     },
     {
       "ruleId": "builtin_omnitracker",
-      "name": "监控胶囊 (OmniTracker)",
+      "name": "监控胶囊",
       "selectors": [
         "#omnitracker-capsule",
         "[id*='omnitracker']",
@@ -97,13 +97,13 @@
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": true,
-      "drawerKeywords": ["OmniTracker", "监控"],
+      "drawerKeywords": ["监控"],
       "recommendedPlacement": "desktop",
-      "notes": "含实时 Token 数字，建议保留原视觉"
+      "notes": "含实时数值信息，建议保留原视觉"
     },
     {
       "ruleId": "builtin_realmap",
-      "name": "实景地图 (RealMap)",
+      "name": "实景地图球",
       "selectors": [
         "[id*='realmap'][id*='ball']",
         "[id*='realmap'][id*='fab']",
@@ -111,12 +111,12 @@
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": false,
-      "drawerKeywords": ["RealMap", "地图"],
+      "drawerKeywords": ["地图"],
       "recommendedPlacement": "dock"
     },
     {
       "ruleId": "builtin_rbq_draw",
-      "name": "绘图助手 (RBQ Draw)",
+      "name": "绘图悬浮球",
       "selectors": [
         "[id*='rbq'][id*='ball']",
         "[id*='rbq'][id*='float']",
@@ -124,12 +124,12 @@
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": false,
-      "drawerKeywords": ["RBQ", "Draw", "绘图"],
+      "drawerKeywords": ["绘图"],
       "recommendedPlacement": "dock"
     },
     {
       "ruleId": "builtin_baibai_tools",
-      "name": "白白工具箱 (BaiBai)",
+      "name": "悬浮工具箱",
       "selectors": [
         "[id*='baibai'][id*='ball']",
         "[id*='baibai'][id*='float']",
@@ -137,12 +137,12 @@
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": false,
-      "drawerKeywords": ["BaiBai", "白白"],
+      "drawerKeywords": [],
       "recommendedPlacement": "dock"
     },
     {
       "ruleId": "builtin_littlewhitebox",
-      "name": "小白X (LittleWhiteBox)",
+      "name": "快捷工具球",
       "selectors": [
         "#xiaobaix-float-btn",
         "[id*='xiaobaix'][id*='float']",
@@ -151,12 +151,12 @@
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": false,
-      "drawerKeywords": ["LittleWhiteBox", "小白X", "小白"],
+      "drawerKeywords": [],
       "recommendedPlacement": "dock"
     },
     {
       "ruleId": "builtin_inject_manager",
-      "name": "注入管理器 (InjectManager)",
+      "name": "注入管理器",
       "selectors": [
         "#inject-manager-button",
         "#inject_manager_counter",
@@ -164,12 +164,12 @@
       ],
       "triggerMode": "click",
       "preserveOriginalVisual": true,
-      "drawerKeywords": ["Inject Manager", "InjectManager", "注入"],
+      "drawerKeywords": ["注入"],
       "recommendedPlacement": "dock"
     },
     {
       "ruleId": "builtin_ilb_worldbook",
-      "name": "世界书悬浮球 (ILB)",
+      "name": "世界书悬浮球",
       "selectors": [
         "#ilb-floating-ball",
         "[id*='ilb'][id*='ball']",
@@ -177,46 +177,46 @@
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": false,
-      "drawerKeywords": ["ILB", "世界书"],
+      "drawerKeywords": ["世界书"],
       "recommendedPlacement": "dock"
     },
     {
       "ruleId": "builtin_erii_storybook",
-      "name": "绘梨衣的故事本",
+      "name": "预设悬浮球",
       "selectors": [
         "#erii-storybook-v3 .esb-orb",
         "button.esb-orb"
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": false,
-      "drawerKeywords": ["绘梨衣", "故事本"],
+      "drawerKeywords": [],
       "recommendedPlacement": "dock"
     },
     {
       "ruleId": "builtin_twintail",
-      "name": "双马尾插件",
+      "name": "控制台悬浮球",
       "selectors": [
         "#twintail-floating-fab"
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": false,
-      "drawerKeywords": ["双马尾"],
+      "drawerKeywords": [],
       "recommendedPlacement": "dock"
     },
     {
       "ruleId": "builtin_mirrortranslate",
-      "name": "镜译 (MirrorTranslate)",
+      "name": "翻译悬浮球",
       "selectors": [
         "#jingyi-translator-floating-button"
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": true,
-      "drawerKeywords": ["MirrorTranslate", "镜译", "翻译"],
+      "drawerKeywords": ["翻译"],
       "recommendedPlacement": "desktop"
     },
     {
       "ruleId": "builtin_dlph",
-      "name": "斗罗小手机",
+      "name": "悬浮小手机",
       "shadowHost": "#dlph-host",
       "selectors": [
         "button.ph-fab",
@@ -224,35 +224,35 @@
       ],
       "triggerMode": "click",
       "preserveOriginalVisual": false,
-      "drawerKeywords": ["斗罗小手机", "酒馆助手"],
+      "drawerKeywords": [],
       "recommendedPlacement": "dock",
-      "notes": "open Shadow DOM 结构，内部按钮为 button.ph-fab"
+      "notes": "open Shadow DOM 悬浮控件，内部按钮为 button.ph-fab"
     },
     {
       "ruleId": "builtin_baibai_book",
-      "name": "柏宝书",
+      "name": "悬浮书签球",
       "shadowHost": "#bbs-app-host",
       "selectors": [
         ".bbs-orb"
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": false,
-      "drawerKeywords": ["柏宝书", "BaiBai"],
+      "drawerKeywords": [],
       "recommendedPlacement": "dock",
-      "notes": "open Shadow DOM 结构（display:contents 宿主），内部悬浮书签球为 .bbs-orb"
+      "notes": "open Shadow DOM 结构（display:contents 宿主），内部悬浮按钮为 .bbs-orb"
     },
     {
       "ruleId": "builtin_bwsw_phone",
-      "name": "神秘小手机",
+      "name": "悬浮小手机",
       "selectors": [
         "#bwsw-fab",
         ".bwsw-fab"
       ],
       "triggerMode": "pointer",
       "preserveOriginalVisual": false,
-      "drawerKeywords": ["神秘小手机", "y 一串的神秘小手机", "酒馆助手"],
+      "drawerKeywords": [],
       "recommendedPlacement": "dock",
-      "notes": "pointerup 打开 + click(detail===0) 键盘无障碍切换，适配 y 一串的神秘小手机"
+      "notes": "pointerup 打开 + click(detail===0) 键盘无障碍切换类悬浮按钮"
     }
   ]
 }

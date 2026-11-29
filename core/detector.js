@@ -529,7 +529,6 @@ export class BallDetector {
      * 从原悬浮球自动提取友好的初始显示名
      */
     inferDisplayName(el, matchedRule) {
-        if (matchedRule?.name) return matchedRule.name;
         const candidates = [
             el.getAttribute('data-name'),
             el.getAttribute('aria-label'),
@@ -541,6 +540,7 @@ export class BallDetector {
             const clean = cleanStaticLabel(raw);
             if (clean && clean.length >= 2) return clean;
         }
+        if (matchedRule?.name) return matchedRule.name;
         if (el.id && !RANDOM_ID_SUFFIX_RE.test(el.id)) {
             return el.id.replace(/[-_]+/g, ' ').replace(/\b(btn|button|float|floating|ball|fab|toggle)\b/gi, '').trim() || el.id;
         }
@@ -831,7 +831,7 @@ export class BallDetector {
 
     /**
      * 一键拾取全部悬浮球（用户显式触发的深度全页 + open Shadow DOM 扫描）：
-     * - 穿透 open Shadow DOM（如斗罗小手机、柏宝书、Prime 战斗面板），并带防误抓护栏
+     * - 穿透 open Shadow DOM 悬浮控件，并带防误抓护栏
      * - 自动重新抓回此前“归于自由（释放）”的球，但依然严格跳过“永久拉黑”项
      */
     deepScanAndPickAll() {
@@ -1019,7 +1019,7 @@ export class BallDetector {
                     triggerMode: rule?.triggerMode || 'auto',
                     elevateLayer: Boolean(rule?.elevateLayer),
                     preserveOriginalVisual: Boolean(rule?.preserveOriginalVisual),
-                    drawerKeywords: rule?.drawerKeywords || [this.inferDisplayName(el, rule)],
+                    drawerKeywords: rule?.drawerKeywords?.length ? rule.drawerKeywords : [this.inferDisplayName(el, rule)],
                     notes: rule?.notes || '',
                 },
                 _initialPlacement: initialPlacement,

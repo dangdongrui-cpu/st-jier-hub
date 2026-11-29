@@ -1185,7 +1185,7 @@ export class HubPanel {
                         if (this.storage.state.profiles[ballId]) {
                             this.storage.state.profiles[ballId].isNew = false;
                         }
-                        // 自动收起顶层控制台遮罩，防止目标插件弹窗（如柏宝书 z:10000、斗罗小手机 z:31000）被遮挡在背后
+                        // 自动收起顶层控制台遮罩，防止目标插件的弹窗被遮挡在控制台背后
                         this.close();
                         this.actionBridge.triggerBall(ballId);
                     }
@@ -1467,7 +1467,7 @@ export class HubPanel {
                             // 一键全开贴边半埋：若原本不在贴边位则同步开启自动贴边，立即吸边并随后半埋
                             this.styleEngine.applyBallDockConfig(bid, { dockMode: 'snap', edgeTuck: true, silentSave: true });
                         } else {
-                            // 一键全关贴边半埋：若原处于 native（如柏宝书自带半埋），切为 free 原地锁住彻底关闭原插件半埋
+                            // 一键全关贴边半埋：若原处于 native（含自带贴边半埋的悬浮球），切为 free 原地锁住彻底关闭原插件半埋
                             const nextMode = (it.dockMode || 'native') === 'native' ? 'free' : it.dockMode;
                             this.styleEngine.applyBallDockConfig(bid, { dockMode: nextMode, edgeTuck: false, silentSave: true });
                         }

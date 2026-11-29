@@ -13,7 +13,7 @@ export function escapeHtml(str) {
 }
 
 /**
- * 智能精简冗长的按钮提示标题（如「打开双马尾插件控制台（拖动可移动 / 右键切换省流模式）」->「双马尾插件控制台」）
+ * 智能精简冗长的按钮提示标题（如「打开悬浮工具控制台（拖动可移动 / 右键切换模式）」->「悬浮工具控制台」）
  * 若精简后过短则自动保留原文，悬停 title 始终展示完整原文
  */
 export function formatDisplayTitle(rawName, cleanEnabled = true) {
