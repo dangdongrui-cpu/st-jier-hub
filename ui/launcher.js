@@ -49,6 +49,90 @@ export class HubLauncher {
         this._dragging = false;
         this._wheelMorphed = false;
         this._touchTimer = null;
+        this._touchOutsideHandler = null;
+    }
+
+    /**
+     * 统一唤醒母球（解除闲置态与贴边半埋态；支持点击外部自动收回与超时收回）
+     */
+    _wakeTouchActive(el, durationMs = 3200, { dismissOnOutside = true } = {}) {
+        if (!el || !el.isConnected) return;
+        this._clearTouchActive(el, false);
+        el.setAttribute('data-jier-touch-active', 'true');
+        if (dismissOnOutside) {
+            this._touchOutsideHandler = (ev) => {
+                const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
+                if (path.includes(el) || ev.target === el || el.contains(ev.target)) return;
+                this._clearTouchActive(el, true);
+            };
+            document.addEventListener('pointerdown', this._touchOutsideHandler, true);
+        }
+        this._touchTimer = setTimeout(() => {
+            this._clearTouchActive(el, true);
+        }, durationMs);
+    }
+
+    _clearTouchActive(el = this.ballBtn, removeAttr = true) {
+        if (this._touchTimer) {
+            clearTimeout(this._touchTimer);
+            this._touchTimer = null;
+        }
+        if (this._touchOutsideHandler) {
+            try { document.removeEventListener('pointerdown', this._touchOutsideHandler, true); } catch {}
+            this._touchOutsideHandler = null;
+        }
+        if (removeAttr && el) {
+            try { el.removeAttribute('data-jier-touch-active'); } catch {}
+        }
+    }
+
+    /**
+     * 统一配置吉尔母球的停靠模式与贴边半埋（与普通悬浮球完全一视同仁）
+     */
+    applyDockConfig({ dockMode = undefined, edgeTuck = undefined, silentSave = false } = {}) {
+        const devLayout = this.storage.getDeviceLayout();
+        let nextMode = dockMode !== undefined ? dockMode : devLayout.launcherDockMode || 'native';
+        let nextTuck = edgeTuck !== undefined ? Boolean(edgeTuck) : Boolean(devLayout.launcherEdgeTuck);
+
+        // 防呆联动：在默认态直接勾选贴边半埋时，自动切为强制自动贴边立即贴边并半埋
+        if (edgeTuck === true && dockMode === undefined && nextMode === 'native') {
+            nextMode = 'snap';
+        }
+        if (dockMode === 'native') {
+            nextTuck = false;
+        }
+
+        devLayout.launcherDockMode = nextMode;
+        devLayout.launcherEdgeTuck = nextTuck;
+
+        const vw = window.innerWidth || 1280;
+        const size = clamp(Number(devLayout.launcherSize) || 54, 36, 76);
+        const pos = devLayout.launcherPos || { side: 'right', topPercent: 72, xPercent: null, x: null, y: null };
+
+        if (nextMode === 'snap') {
+            let side = pos.side;
+            if (side !== 'left' && side !== 'right') {
+                const xp = typeof pos.xPercent === 'number' ? pos.xPercent : 90;
+                side = xp < 50 ? 'left' : 'right';
+            }
+            devLayout.launcherPos = { ...pos, side, xPercent: null, x: null, y: null };
+        } else if (nextMode === 'free' && !nextTuck && (pos.side === 'left' || pos.side === 'right')) {
+            // 切为纯自由停放且不半埋时，保留当前视口位置坐标不再强吸附
+            const curLeft = pos.side === 'left' ? 14 : Math.max(14, vw - size - 14);
+            const xp = Number(clamp(((curLeft + size / 2) / Math.max(1, vw)) * 100, 4, 96).toFixed(1));
+            devLayout.launcherPos = { ...pos, side: 'free', xPercent: xp, x: null, y: null };
+        }
+
+        if (this.ballBtn) {
+            if (nextTuck) {
+                this._wakeTouchActive(this.ballBtn, 750, { dismissOnOutside: false });
+            } else {
+                this._clearTouchActive(this.ballBtn, true);
+            }
+        }
+
+        if (!silentSave) this.storage.save('launcher-dock-config');
+        this.render();
     }
 
     /**
@@ -161,15 +245,29 @@ export class HubLauncher {
         let startTop = 0;
         let moved = false;
         let activePointerId = null;
+        let wasTuckedSleeping = false;
+        let isTouchGuard = false;
+
+        const detachWin = () => {
+            window.removeEventListener('pointermove', onPointerMove, true);
+            window.removeEventListener('pointerup', onPointerUp, true);
+            window.removeEventListener('pointercancel', onPointerUp, true);
+        };
 
         const onPointerDown = (e) => {
             if (e.button !== 0 && e.pointerType === 'mouse') return;
-            // 手机/轻触时立即短暂唤醒闲置半透明/缩小态
-            el.setAttribute('data-jier-touch-active', 'true');
-            clearTimeout(this._touchTimer);
-            this._touchTimer = setTimeout(() => {
-                el.removeAttribute('data-jier-touch-active');
-            }, 2200);
+            isTouchGuard = e.pointerType === 'touch' || e.pointerType === 'pen' || this.storage.currentDevice === 'mobile';
+            wasTuckedSleeping =
+                kind === 'ball' &&
+                isTouchGuard &&
+                el.hasAttribute('data-jier-tuck-side') &&
+                !el.hasAttribute('data-jier-touch-active');
+
+            // 非半埋沉睡态下，轻触立刻刷新闲置半透明/缩小唤醒态
+            if (!wasTuckedSleeping) {
+                this._wakeTouchActive(el, 2200, { dismissOnOutside: false });
+            }
+
             activePointerId = e.pointerId;
             try { el.setPointerCapture?.(e.pointerId); } catch {}
             startX = e.clientX;
@@ -180,6 +278,9 @@ export class HubLauncher {
             moved = false;
             this._dragging = false;
             el.classList.add('jier-is-dragging');
+            window.addEventListener('pointermove', onPointerMove, true);
+            window.addEventListener('pointerup', onPointerUp, true);
+            window.addEventListener('pointercancel', onPointerUp, true);
         };
 
         const onPointerMove = (e) => {
@@ -208,7 +309,7 @@ export class HubLauncher {
                     el.classList.remove('jier-side-left');
                 }
             } else {
-                const nextLeft = clamp(startLeft + dx, 6, Math.max(6, vw - elW - 6));
+                const nextLeft = clamp(startLeft + dx, 2, Math.max(2, vw - elW - 2));
                 const nextTop = clamp(startTop + dy, 6, Math.max(6, vh - elH - 6));
                 el.style.left = `${Math.round(nextLeft)}px`;
                 el.style.top = `${Math.round(nextTop)}px`;
@@ -220,6 +321,7 @@ export class HubLauncher {
         const onPointerUp = (e) => {
             if (activePointerId !== e.pointerId) return;
             activePointerId = null;
+            detachWin();
             try { el.releasePointerCapture?.(e.pointerId); } catch {}
             el.classList.remove('jier-is-dragging');
 
@@ -230,31 +332,59 @@ export class HubLauncher {
             }
 
             if (!moved) {
+                if (e.pointerType === 'touch') {
+                    try { e.preventDefault(); } catch {}
+                }
+                // 手机端贴边半埋防误触：首次轻触只平滑探出全貌不展开轮盘，3.2秒内二次轻触才展开
+                if (wasTuckedSleeping) {
+                    this._wakeTouchActive(el, 3200, { dismissOnOutside: true });
+                    return;
+                }
+                if (kind === 'ball' && isTouchGuard && el.hasAttribute('data-jier-tuck-side')) {
+                    this._wakeTouchActive(el, 1200, { dismissOnOutside: true });
+                }
                 this.onToggleQuickMenu?.();
                 return;
             }
 
-            // 拖拽结束：靠近左右屏边 48px 自动贴边吸附，停在中间则自由保留位置并立即同步渲染
             const vw = window.innerWidth;
             const vh = window.innerHeight;
             const rect = el.getBoundingClientRect();
             const centerX = rect.left + rect.width / 2;
             const topPercent = clamp(((rect.top + rect.height / 2) / Math.max(1, vh)) * 100, 8, 92);
+            const devLayout = this.storage.getDeviceLayout();
+            const dockMode = devLayout.launcherDockMode || 'native';
+            const edgeTuck = Boolean(devLayout.launcherEdgeTuck);
 
             let side;
             let xPercent = null;
             if (kind === 'edge') {
                 side = centerX < vw / 2 ? 'left' : 'right';
-            } else if (rect.left <= 48) {
-                side = 'left';
-            } else if (vw - rect.right <= 48) {
-                side = 'right';
+            } else if (dockMode === 'snap') {
+                // 强制自动贴边模式：松手一律平滑吸到较近的左/右边缘
+                side = centerX < vw / 2 ? 'left' : 'right';
+            } else if (dockMode === 'free') {
+                // 自由停放模式：仅当同时开启了贴边半埋且拖到距屏边 <=28px 时贴齐边缘并半埋，否则彻底自由停放
+                if (edgeTuck && rect.left <= 28) {
+                    side = 'left';
+                } else if (edgeTuck && vw - rect.right <= 28) {
+                    side = 'right';
+                } else {
+                    side = 'free';
+                    xPercent = Number(clamp((centerX / Math.max(1, vw)) * 100, 4, 96).toFixed(1));
+                }
             } else {
-                side = 'free';
-                xPercent = Number(clamp((centerX / Math.max(1, vw)) * 100, 4, 96).toFixed(1));
+                // 默认近边吸附模式（保持原手感）：距边缘 <=48px 吸附，停中间自由保留
+                if (rect.left <= 48) {
+                    side = 'left';
+                } else if (vw - rect.right <= 48) {
+                    side = 'right';
+                } else {
+                    side = 'free';
+                    xPercent = Number(clamp((centerX / Math.max(1, vw)) * 100, 4, 96).toFixed(1));
+                }
             }
 
-            const devLayout = this.storage.getDeviceLayout();
             devLayout.launcherPos = {
                 side,
                 topPercent: Number(topPercent.toFixed(1)),
@@ -263,6 +393,11 @@ export class HubLauncher {
                 y: null,
             };
             this.storage.save('launcher-moved');
+            try { el.blur?.(); } catch {}
+            // 贴边后若开启了半埋，先展露 750ms 完成贴边滑行，随后自动缩入半埋
+            if (kind === 'ball' && edgeTuck && (side === 'left' || side === 'right')) {
+                this._wakeTouchActive(el, 750, { dismissOnOutside: false });
+            }
             this.render();
             setTimeout(() => {
                 this._dragging = false;
@@ -270,9 +405,6 @@ export class HubLauncher {
         };
 
         el.addEventListener('pointerdown', onPointerDown);
-        el.addEventListener('pointermove', onPointerMove);
-        el.addEventListener('pointerup', onPointerUp);
-        el.addEventListener('pointercancel', onPointerUp);
 
         // 右键母球 / 贴边条：一键循环切换快捷形态（小轮盘 ↔ 大轮盘 ↔ 表格式）
         el.addEventListener('contextmenu', (e) => {
@@ -344,6 +476,22 @@ export class HubLauncher {
 
         // 形态 1：浮动母球
         if (mode === 'ball') {
+            const edgeTuck = Boolean(devLayout.launcherEdgeTuck);
+            let tuckSide = null;
+            let leftPx = null;
+            if (side === 'free' && typeof pos.xPercent === 'number') {
+                leftPx = clamp(Math.round((vw * pos.xPercent) / 100 - size / 2), 6, Math.max(6, vw - size - 6));
+                if (edgeTuck) {
+                    if (leftPx <= 28) tuckSide = 'left';
+                    else if (vw - (leftPx + size) <= 28) tuckSide = 'right';
+                }
+            } else if (side === 'left') {
+                tuckSide = edgeTuck ? 'left' : null;
+            } else {
+                tuckSide = edgeTuck ? 'right' : null;
+            }
+
+            const edgeGap = tuckSide ? 2 : 14;
             this.ballBtn.style.display = 'flex';
             this.ballBtn.style.width = `${size}px`;
             this.ballBtn.style.height = `${size}px`;
@@ -353,16 +501,20 @@ export class HubLauncher {
             this.ballBtn.style.setProperty('--jier-launcher-idle-opacity', String(Math.min(opacity, idleOpacity)));
             this.ballBtn.style.setProperty('--jier-launcher-idle-scale', String(idleScale));
             this.ballBtn.style.setProperty('--jier-launcher-origin', origin);
-            if (side === 'free' && typeof pos.xPercent === 'number') {
-                const leftPx = clamp(Math.round((vw * pos.xPercent) / 100 - size / 2), 8, Math.max(8, vw - size - 8));
+            if (side === 'free' && leftPx !== null && !tuckSide) {
                 this.ballBtn.style.left = `${leftPx}px`;
                 this.ballBtn.style.right = 'auto';
-            } else if (side === 'left') {
-                this.ballBtn.style.left = '14px';
+            } else if (tuckSide === 'left' || side === 'left') {
+                this.ballBtn.style.left = `${edgeGap}px`;
                 this.ballBtn.style.right = 'auto';
             } else {
-                this.ballBtn.style.right = '14px';
-                this.ballBtn.style.left = 'auto';
+                this.ballBtn.style.left = `${Math.max(edgeGap, vw - size - edgeGap)}px`;
+                this.ballBtn.style.right = 'auto';
+            }
+            if (tuckSide && enabled) {
+                this.ballBtn.setAttribute('data-jier-tuck-side', tuckSide);
+            } else {
+                this.ballBtn.removeAttribute('data-jier-tuck-side');
             }
             this.ballBtn.classList.toggle('jier-frameless', frameless);
             this.ballBtn.classList.toggle('jier-launcher-paused', !enabled);
@@ -371,6 +523,7 @@ export class HubLauncher {
             this.ballBtn.classList.toggle('jier-wheel-morphed', this._wheelMorphed);
         } else {
             this.ballBtn.style.display = 'none';
+            this.ballBtn.removeAttribute('data-jier-tuck-side');
         }
 
         // 形态 2：边缘隐形贴边条
@@ -402,6 +555,7 @@ export class HubLauncher {
     }
 
     destroy() {
+        this._clearTouchActive(this.ballBtn, true);
         if (this.root) {
             this.root.remove();
             this.root = null;

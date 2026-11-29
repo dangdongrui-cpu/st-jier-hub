@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "吉尔总控中心内置规则包",
-  "updatedAt": "2026-11-28",
+  "updatedAt": "2026-11-29",
   "hardProtectedSelectors": [
     "#jier-hub-root",
     "[data-jier-hub-own]",
@@ -240,6 +240,19 @@
       "drawerKeywords": ["柏宝书", "BaiBai"],
       "recommendedPlacement": "dock",
       "notes": "open Shadow DOM 结构（display:contents 宿主），内部悬浮书签球为 .bbs-orb"
+    },
+    {
+      "ruleId": "builtin_bwsw_phone",
+      "name": "神秘小手机",
+      "selectors": [
+        "#bwsw-fab",
+        ".bwsw-fab"
+      ],
+      "triggerMode": "pointer",
+      "preserveOriginalVisual": false,
+      "drawerKeywords": ["神秘小手机", "y 一串的神秘小手机", "酒馆助手"],
+      "recommendedPlacement": "dock",
+      "notes": "pointerup 打开 + click(detail===0) 键盘无障碍切换，适配 y 一串的神秘小手机"
     }
   ]
 }

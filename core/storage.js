@@ -33,6 +33,8 @@ function createDefaultDeviceLayout(isMobile) {
         launcherIdleOpacity: 0.65,
         launcherIdleShrink: false,
         launcherIdleScale: 0.72,
+        launcherDockMode: 'native', // 'native'（默认近边吸附） | 'free'（自由停放） | 'snap'（强制自动贴边）
+        launcherEdgeTuck: false,    // 贴边半埋（靠左/右屏边闲置时藏入一半，手机端首触先探出防误触）
         items: {},
     };
 }
@@ -47,6 +49,8 @@ export function createDefaultItemLayout(placement = 'dock', order = 0) {
         idleOpacity: 0.35,
         idleShrink: false,
         idleScale: 0.65,
+        dockMode: 'native', // 'native'（原插件默认） | 'free'（自由停放，关原插件贴边/半埋） | 'snap'（吉尔自动贴边）
+        edgeTuck: false,    // 贴边半埋（靠左/右屏边闲置藏入一半，手机端首触先探出防误触）
         customPos: null, // { left, top } | null
     };
 }
@@ -361,6 +365,17 @@ export class StorageManager {
                 if (prof.advanced && (!prof.advanced.triggerMode || prof.advanced.triggerMode === 'auto')) {
                     prof.advanced.triggerMode = 'pointer';
                 }
+            }
+            // 兼容自愈：若历史配置同时勾选了「自定义图标 + 隐藏原球边框底色(stripFrame)」与互斥的「桌面保留原视觉」，
+            // 自动解除 preserveOriginalVisual，确保自定义贴纸在桌面立即生效
+            if (
+                prof?.icon &&
+                prof.icon.type !== 'original' &&
+                prof.icon.value &&
+                prof.icon.stripFrame &&
+                prof.advanced?.preserveOriginalVisual
+            ) {
+                prof.advanced.preserveOriginalVisual = false;
             }
         }
 

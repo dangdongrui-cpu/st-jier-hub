@@ -60,14 +60,18 @@ export class ActionBridge {
             cancelable: true,
             composed: true,
             view: window,
+            // 按 W3C UI Events 规范，真实鼠标单击的 mousedown/mouseup/click 均携带 detail: 1；
+            // 防止默认 detail: 0 被第三方插件误判为键盘 Enter/Space 无障碍触发（如 pointerup 打开 + click(detail===0) 二次切换造成刚开即关）
+            detail: 1,
             button: 0,
             buttons: 1,
             clientX: cx,
             clientY: cy,
         };
-        // 使用独立合成 pointerId（避开真实鼠标的 pointerId:1），防止 20ms 窗口内用户手抖触发误判拖拽
+        // 使用独立合成 pointerId（避开真实鼠标的 pointerId:1），防止 20ms 窗口内用户手抖触发误判拖拽；PointerEvent.detail 规范值为 0
         const commonPointer = {
             ...commonMouse,
+            detail: 0,
             pointerId: 999,
             pointerType: 'mouse',
             isPrimary: true,

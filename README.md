@@ -35,12 +35,12 @@
 
 ### 方式一：GitHub 扩展一键安装（推荐 · 标准 SillyTavern / TauriTavern 通用）
 1. 在酒馆顶部打开 **扩展 (Extensions) → 安装扩展 (Install Extension)**；
-2. 粘贴本仓库的 GitHub 地址 `https://github.com/dangdongrui-cpu/st-jier-hub`，选择为当前用户或全部用户安装；
+2. 粘贴本仓库的 GitHub 地址：`https://github.com/dangdongrui-cpu/st-jier-hub`，选择为当前用户或全部用户安装；
 3. 安装完成后刷新页面（TauriTavern 重启或 `Ctrl+F5`）即可在屏幕边缘看到纯透明吉尔小鸡贴纸。
 
 ### 方式二：酒馆助手（JS-Slash-Runner）全局脚本一键导入（零部署 · 离线可用）
 1. 在酒馆打开 **酒馆助手 (Tavern Helper) → 脚本库 → 全局脚本库**；
-2. 点击 **「导入」**，选择发布包里的 `吉尔总控中心-v1.0.0-酒馆助手全局脚本.json`；
+2. 点击 **「导入」**，选择发布包里的 `吉尔总控中心-v1.1.0-酒馆助手全局脚本.json`；
 3. 导入后勾选启用该脚本即可立刻生效（如需停用，取消勾选即可彻底无痕卸载还原全部悬浮球）。
 
 ### 方式三：本地目录手动安装

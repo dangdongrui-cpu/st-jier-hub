@@ -1,5 +1,5 @@
 /* ==========================================================================
-   吉尔总控中心 (ST-JierHub) v1.0.0 隔离样式表
+   吉尔总控中心 (ST-JierHub) v1.1.0 隔离样式表
    所有选择器均带 #jier- / .jier- 专属前缀，四套皮肤作用域仅限插件容器，绝不污染酒馆宿主样式
    ========================================================================== */
 
@@ -154,8 +154,9 @@
     touch-action: none;
     opacity: var(--jier-launcher-opacity, 0.96);
     scale: 1;
+    translate: 0 0;
     transform-origin: var(--jier-launcher-origin, center center);
-    transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), scale 0.22s ease, opacity 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), translate 0.26s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), scale 0.22s ease, opacity 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
 }
 
 /* 纯鸟无框透明贴纸模式（默认：仅鸟一人） */
@@ -193,22 +194,43 @@
     scale: var(--jier-launcher-idle-scale, 0.72);
 }
 
-.jier-mother-ball:hover,
+/* 吉尔母球贴边半埋（与普通悬浮球一视同仁：走独立 translate，不与 scale/transform 冲突） */
+.jier-mother-ball[data-jier-tuck-side="left"] {
+    translate: -52% 0 !important;
+}
+
+.jier-mother-ball[data-jier-tuck-side="right"] {
+    translate: 52% 0 !important;
+}
+
+.jier-mother-ball[data-jier-tuck-side][data-jier-touch-active="true"],
+.jier-mother-ball[data-jier-tuck-side].jier-is-dragging {
+    translate: 0 0 !important;
+}
+
 .jier-mother-ball:focus-visible,
 .jier-mother-ball[data-jier-touch-active="true"] {
     opacity: var(--jier-launcher-opacity, 1) !important;
     scale: 1 !important;
 }
 
-.jier-mother-ball:hover {
-    opacity: 1 !important;
-    transform: translateY(-2px) rotate(-4deg) scale(1.09);
-    box-shadow: 0 8px 26px var(--jier-accent-glow), 0 0 0 3px var(--jier-accent-soft);
-}
+@media (hover: hover) and (pointer: fine) {
+    .jier-mother-ball[data-jier-tuck-side]:hover,
+    .jier-mother-ball[data-jier-tuck-side]:focus-visible {
+        translate: 0 0 !important;
+    }
 
-.jier-mother-ball.jier-frameless:hover {
-    box-shadow: none !important;
-    filter: drop-shadow(0 8px 14px var(--jier-accent-glow));
+    .jier-mother-ball:hover {
+        opacity: 1 !important;
+        scale: 1 !important;
+        transform: translateY(-2px) rotate(-4deg) scale(1.09);
+        box-shadow: 0 8px 26px var(--jier-accent-glow), 0 0 0 3px var(--jier-accent-soft);
+    }
+
+    .jier-mother-ball.jier-frameless:hover {
+        box-shadow: none !important;
+        filter: drop-shadow(0 8px 14px var(--jier-accent-glow));
+    }
 }
 
 .jier-mother-ball.jier-is-dragging {
@@ -1386,6 +1408,12 @@
 .jier-tool-label {
     font-size: 12px;
     font-weight: 600;
+}
+
+.jier-batch-dock-group {
+    width: 100%;
+    padding-top: 8px;
+    border-top: 1px dashed var(--jier-border-soft);
 }
 
 .jier-hint-bar {

@@ -7,9 +7,9 @@
  * 4. 全局设置与规则 (settings)：外观与三形态快捷配置、总入口形态、发现策略、规则包与备份分离导入导出、离线与黑名单管理、紧急还原
  */
 
-import { escapeHtml, formatDisplayTitle, svgIcon, renderBallIconHtml, hydrateAsyncIcons } from './icons.js?v=1.0.0';
-import { computeLauncherZIndex } from './launcher.js?v=1.0.0';
-import { SELF_LAUNCHER_ID } from '../core/storage.js?v=1.0.0';
+import { escapeHtml, formatDisplayTitle, svgIcon, renderBallIconHtml, hydrateAsyncIcons } from './icons.js?v=1.1.0';
+import { computeLauncherZIndex } from './launcher.js?v=1.1.0';
+import { SELF_LAUNCHER_ID } from '../core/storage.js?v=1.1.0';
 
 const BANDS = [
     { key: 'top', label: '最高置顶带', hint: '压过几乎全部页面元素' },
@@ -32,13 +32,14 @@ function downloadJsonFile(filename, dataObj) {
 }
 
 export class HubPanel {
-    constructor({ host, storage, detector, styleEngine, actionBridge, autoArranger, onEmergencyReset, onFullRefresh, onBeforeOpen }) {
+    constructor({ host, storage, detector, styleEngine, actionBridge, autoArranger, getLauncher, onEmergencyReset, onFullRefresh, onBeforeOpen }) {
         this.host = host;
         this.storage = storage;
         this.detector = detector;
         this.styleEngine = styleEngine;
         this.actionBridge = actionBridge;
         this.autoArranger = autoArranger;
+        this.getLauncher = getLauncher || (() => null);
         this.onEmergencyReset = onEmergencyReset;
         this.onFullRefresh = onFullRefresh;
         this.onBeforeOpen = onBeforeOpen;
@@ -208,7 +209,7 @@ export class HubPanel {
                 <div class="jier-brand">
                     <img class="jier-brand-icon" src="${this.iconUrl}" alt="" draggable="false" />
                     <div>
-                        <div class="jier-brand-title">吉尔总控中心 <span class="jier-ver-tag">v1.0.0</span></div>
+                        <div class="jier-brand-title">吉尔总控中心 <span class="jier-ver-tag">v1.1.0</span></div>
                         <div class="jier-brand-sub">
                             <span class="jier-chip">${svgIcon(isMobile ? 'phone' : 'monitor', 11)}<span>${isMobile ? '移动端配置' : '桌面端配置'}</span></span>
                             <span class="jier-chip">${escapeHtml(this.host.getHostName())}</span>
@@ -464,7 +465,7 @@ export class HubPanel {
                             <span class="jier-badge-z">z:${launcherZ}</span>
                         </div>
                         <div class="jier-row-meta">
-                            <span>${selfModeLabel} · ${launcherSize}px · 透明度 ${launcherOpPct}%${devLayout.launcherIdleShrink ? ' · 闲置缩小' : ''}</span>
+                            <span>${selfModeLabel} · ${launcherSize}px · 透明度 ${launcherOpPct}%${devLayout.launcherIdleShrink ? ' · 闲置缩小' : ''}${devLayout.launcherDockMode === 'snap' ? ' · 自动贴边' : devLayout.launcherDockMode === 'free' ? ' · 自由停放' : ''}${devLayout.launcherEdgeTuck ? ' · 贴边半埋' : ''}</span>
                         </div>
                     </div>
                 </div>
@@ -538,7 +539,15 @@ export class HubPanel {
                         <option value="left" ${global.arrangeSide === 'left' ? 'selected' : ''}>左侧屏边</option>
                     </select>
                     <button type="button" class="jier-btn jier-btn-sm" data-action="arrange-side">按图层排队</button>
-                    <button type="button" class="jier-btn jier-btn-sm" data-action="clear-pos" title="清除排布坐标，恢复各球原本位置">解除排布</button>
+                    <button type="button" class="jier-btn jier-btn-sm" data-action="clear-pos" title="清除非接管球的排布坐标，恢复各球原本位置">解除排布</button>
+                </div>
+                <div class="jier-tool-group jier-batch-dock-group">
+                    <span class="jier-tool-label">一键贴边/半埋（含母球）</span>
+                    <button type="button" class="jier-btn jier-btn-sm" data-action="batch-dock-mode" data-val="snap" title="为全部在线桌面球与吉尔母球一键开启自动贴边">全员自动贴边</button>
+                    <button type="button" class="jier-btn jier-btn-sm" data-action="batch-dock-mode" data-val="free" title="为全部在线桌面球与吉尔母球一键设为自由停放（关闭原插件强制靠边）">全员自由停放</button>
+                    <button type="button" class="jier-btn jier-btn-sm" data-action="batch-edge-tuck" data-val="on" title="为全部在线桌面球与吉尔母球一键开启贴边半埋（靠边闲置藏一半，手机端首触先探出）">全开半埋</button>
+                    <button type="button" class="jier-btn jier-btn-sm" data-action="batch-edge-tuck" data-val="off" title="一键关闭全部在线桌面球与吉尔母球的贴边半埋（含原插件自带半埋）">全关半埋</button>
+                    <button type="button" class="jier-btn jier-btn-sm" data-action="batch-dock-mode" data-val="native" title="全部恢复原插件默认停靠与半埋行为">恢复原默认</button>
                 </div>
             </div>
 
@@ -598,6 +607,9 @@ export class HubPanel {
                                     : ''
                             }
                             ${profile.fingerprint?.inShadow ? `<span class="jier-badge-free jier-inline-ico" title="已穿透 open Shadow DOM 精准锁定内部按钮">${svgIcon('shadow', 11)}<span>Shadow</span></span>` : ''}
+                            ${layout.placement === 'desktop' && layout.dockMode === 'snap' ? `<span class="jier-badge-free">自动贴边</span>` : ''}
+                            ${layout.placement === 'desktop' && layout.dockMode === 'free' ? `<span class="jier-badge-free">自由停放</span>` : ''}
+                            ${layout.placement === 'desktop' && layout.edgeTuck ? `<span class="jier-badge-elevated">贴边半埋</span>` : ''}
                         </div>
                         <div class="jier-row-controls">
                             <div class="jier-seg">
@@ -709,6 +721,21 @@ export class HubPanel {
                         <span>闲置缩小倍率：<b id="jier-ed-idle-sc-readout">${idleScalePct}%</b></span>
                         <input type="range" id="jier-ed-idle-sc" min="35" max="100" step="5" value="${idleScalePct}" />
                     </div>
+                    <div class="jier-field" style="margin-top:6px;">
+                        <span>桌面停靠与自动贴边（可覆盖原插件自带贴边或半埋）</span>
+                        <div class="jier-seg">
+                            <button type="button" class="jier-seg-btn ${(layout.dockMode || 'native') === 'native' ? 'is-on' : ''}" data-action="ed-set-dock-mode" data-val="native" title="保持原插件自己的拖拽与贴边习性">原插件默认</button>
+                            <button type="button" class="jier-seg-btn ${layout.dockMode === 'free' ? 'is-on' : ''}" data-action="ed-set-dock-mode" data-val="free" title="吉尔接管定位：拖哪停哪，彻底关闭原插件自动靠边与半埋">自由停放</button>
+                            <button type="button" class="jier-seg-btn ${layout.dockMode === 'snap' ? 'is-on' : ''}" data-action="ed-set-dock-mode" data-val="snap" title="吉尔接管定位：松手自动平滑吸到较近的左/右边缘">自动贴边</button>
+                        </div>
+                    </div>
+                    <label class="jier-check-row">
+                        <input type="checkbox" id="jier-ed-edge-tuck" ${layout.edgeTuck ? 'checked' : ''} />
+                        <span>开启贴边半埋（靠左/右屏边闲置自动藏入一半，悬停或手机首触先探出防误触）</span>
+                    </label>
+                    <div class="jier-muted" style="font-size:11px;margin-top:2px;">
+                        提示：原插件自带自动贴边/半埋的球选「自由停放」即可彻底关闭；同时开「自动贴边 + 贴边半埋」会在吸边后自动半埋。
+                    </div>
                 </div>
 
                 <div class="jier-card">
@@ -755,6 +782,11 @@ export class HubPanel {
                         <input type="checkbox" id="jier-ed-preserve-orig" ${adv.preserveOriginalVisual ? 'checked' : ''} />
                         <span>桌面独立球保留原视觉（仅在轮盘与聚合面板换图标）</span>
                     </label>
+                    ${
+                        icon.type !== 'original' && adv.preserveOriginalVisual
+                            ? `<div class="jier-warn-box jier-inline-ico" style="margin-top:6px;">${svgIcon('warn', 13)}<span>当前已开启「桌面保留原视觉」，新图标仅在轮盘与收纳面板生效；取消上方勾选即可同步应用到桌面悬浮球。</span></div>`
+                            : ''
+                    }
                 </div>
 
                 <div class="jier-card">
@@ -779,14 +811,6 @@ export class HubPanel {
                             ? `<div class="jier-warn-box jier-inline-ico">${svgIcon('warn', 13)}<span>检测到该球${escapeHtml(profile.trapInfo.reason)}，建议勾选上方“层级突破”以自由压过外部球。</span></div>`
                             : ''
                     }
-
-                    <label class="jier-field" style="margin-top:6px;">
-                        <span>扩展设置抽屉匹配关键词（逗号分隔，用于一键直达设置页）</span>
-                        <div class="jier-row-inline">
-                            <input type="text" class="jier-input" id="jier-ed-keywords" value="${escapeHtml((adv.drawerKeywords || []).join(', '))}" placeholder="例如：暮羽, GroupWorld" />
-                            <button type="button" class="jier-btn jier-btn-sm" data-action="open-ext-drawer" data-ball-id="${escapeHtml(ballId)}">测试直达</button>
-                        </div>
-                    </label>
 
                     <div class="jier-muted" style="margin-top:4px;font-size:11px;">
                         指纹路径：<code>${escapeHtml(
@@ -954,6 +978,19 @@ export class HubPanel {
                                </div>`
                             : ''
                     }
+
+                    <div class="jier-field" style="margin-top:6px;">
+                        <span>母球停靠与自动贴边（与普通悬浮球一视同仁）</span>
+                        <div class="jier-seg">
+                            <button type="button" class="jier-seg-btn ${(devLayout.launcherDockMode || 'native') === 'native' ? 'is-on' : ''}" data-action="set-launcher-dock-mode" data-val="native" title="默认手感：靠近左右边缘自动吸附，停中间自由保留">默认近边吸附</button>
+                            <button type="button" class="jier-seg-btn ${devLayout.launcherDockMode === 'free' ? 'is-on' : ''}" data-action="set-launcher-dock-mode" data-val="free" title="彻底自由停放：拖哪停哪，绝不自动吸边">自由停放</button>
+                            <button type="button" class="jier-seg-btn ${devLayout.launcherDockMode === 'snap' ? 'is-on' : ''}" data-action="set-launcher-dock-mode" data-val="snap" title="强制自动贴边：拖动松手一律自动吸到左/右边缘">自动贴边</button>
+                        </div>
+                    </div>
+                    <label class="jier-check-row">
+                        <input type="checkbox" id="jier-set-ltuck" ${devLayout.launcherEdgeTuck ? 'checked' : ''} />
+                        <span>开启贴边半埋（靠左/右屏边闲置自动藏入一半，悬停或手机首触先探出防误触）</span>
+                    </label>
                 </div>
 
                 <div class="jier-card">
@@ -1153,9 +1190,6 @@ export class HubPanel {
                         this.actionBridge.triggerBall(ballId);
                     }
                     break;
-                case 'open-ext-drawer':
-                    if (ballId) this.actionBridge.openPluginSettingsPage(ballId);
-                    break;
                 case 'open-drawer-by-title': {
                     const title = btn.getAttribute('data-drawer-title');
                     if (title) {
@@ -1293,7 +1327,11 @@ export class HubPanel {
                     if (input && em) input.value = em;
                     if (this.editingBallId && em) {
                         const curIcon = this.storage.state.profiles[this.editingBallId]?.icon || {};
-                        this.storage.updateProfile(this.editingBallId, { icon: { ...curIcon, type: 'emoji', value: em } });
+                        // 主动选用新图标时自动取消「桌面保留原视觉」，让桌面悬浮球立即同步换图
+                        this.storage.updateProfile(this.editingBallId, {
+                            icon: { ...curIcon, type: 'emoji', value: em },
+                            advanced: { preserveOriginalVisual: false },
+                        });
                         this.onFullRefresh?.();
                         this.render();
                     }
@@ -1350,6 +1388,100 @@ export class HubPanel {
                         this.onFullRefresh?.();
                         this.render();
                     }
+                    break;
+                }
+                case 'set-launcher-dock-mode': {
+                    const val = btn.getAttribute('data-val');
+                    if (val && ['native', 'free', 'snap'].includes(val)) {
+                        const launcher = this.getLauncher?.();
+                        if (launcher) {
+                            launcher.applyDockConfig({ dockMode: val });
+                        } else {
+                            this.storage.getDeviceLayout().launcherDockMode = val;
+                            if (val === 'native') this.storage.getDeviceLayout().launcherEdgeTuck = false;
+                            this.storage.save('launcher-dock-config');
+                        }
+                        this.onFullRefresh?.();
+                        this.render();
+                    }
+                    break;
+                }
+                case 'ed-set-dock-mode': {
+                    const val = btn.getAttribute('data-val');
+                    if (this.editingBallId && val && ['native', 'free', 'snap'].includes(val)) {
+                        this.styleEngine.applyBallDockConfig(this.editingBallId, { dockMode: val });
+                        this.onFullRefresh?.();
+                        this.render();
+                    }
+                    break;
+                }
+                case 'batch-dock-mode': {
+                    const val = btn.getAttribute('data-val');
+                    if (!val || !['native', 'free', 'snap'].includes(val)) break;
+                    const devLayout = this.storage.getDeviceLayout();
+                    let count = 0;
+                    const launcher = this.getLauncher?.();
+                    if ((devLayout.launcherMode || 'ball') === 'ball') {
+                        if (launcher) launcher.applyDockConfig({ dockMode: val, silentSave: true });
+                        else {
+                            devLayout.launcherDockMode = val;
+                            if (val === 'native') devLayout.launcherEdgeTuck = false;
+                        }
+                        count++;
+                    }
+                    for (const bid of this.detector.onlineMap.keys()) {
+                        const it = devLayout.items[bid];
+                        if (!it || it.placement !== 'desktop') continue;
+                        this.styleEngine.applyBallDockConfig(bid, { dockMode: val, silentSave: true });
+                        count++;
+                    }
+                    this.storage.save('batch-dock-mode');
+                    this.onFullRefresh?.();
+                    this.render();
+                    const labelMap = { snap: '自动贴边', free: '自由停放', native: '原插件默认状态' };
+                    this.host.notify(`已为全部 ${count} 个桌面球（含吉尔母球）设为「${labelMap[val]}」`, 'success');
+                    break;
+                }
+                case 'batch-edge-tuck': {
+                    const turnOn = btn.getAttribute('data-val') === 'on';
+                    const devLayout = this.storage.getDeviceLayout();
+                    let count = 0;
+                    const launcher = this.getLauncher?.();
+                    if ((devLayout.launcherMode || 'ball') === 'ball') {
+                        if (launcher) {
+                            launcher.applyDockConfig(
+                                turnOn
+                                    ? { dockMode: 'snap', edgeTuck: true, silentSave: true }
+                                    : { edgeTuck: false, silentSave: true },
+                            );
+                        } else {
+                            if (turnOn) devLayout.launcherDockMode = 'snap';
+                            devLayout.launcherEdgeTuck = turnOn;
+                        }
+                        count++;
+                    }
+                    for (const bid of this.detector.onlineMap.keys()) {
+                        const it = devLayout.items[bid];
+                        if (!it || it.placement !== 'desktop') continue;
+                        if (turnOn) {
+                            // 一键全开贴边半埋：若原本不在贴边位则同步开启自动贴边，立即吸边并随后半埋
+                            this.styleEngine.applyBallDockConfig(bid, { dockMode: 'snap', edgeTuck: true, silentSave: true });
+                        } else {
+                            // 一键全关贴边半埋：若原处于 native（如柏宝书自带半埋），切为 free 原地锁住彻底关闭原插件半埋
+                            const nextMode = (it.dockMode || 'native') === 'native' ? 'free' : it.dockMode;
+                            this.styleEngine.applyBallDockConfig(bid, { dockMode: nextMode, edgeTuck: false, silentSave: true });
+                        }
+                        count++;
+                    }
+                    this.storage.save('batch-edge-tuck');
+                    this.onFullRefresh?.();
+                    this.render();
+                    this.host.notify(
+                        turnOn
+                            ? `已为全部 ${count} 个桌面球（含吉尔母球）一键开启自动贴边与贴边半埋`
+                            : `已为全部 ${count} 个桌面球（含吉尔母球）一键关闭贴边半埋`,
+                        'success',
+                    );
                     break;
                 }
                 case 'edit-launcher': {
@@ -1534,19 +1666,42 @@ export class HubPanel {
             }
             if (t.id === 'jier-ed-icon-type' && this.editingBallId) {
                 const curIcon = this.storage.state.profiles[this.editingBallId]?.icon || {};
-                this.storage.updateProfile(this.editingBallId, {
+                const patch = {
                     icon: { ...curIcon, type: t.value },
-                });
+                };
+                // 切换为自定义图标类型时自动关闭「桌面保留原视觉」，避免换图后桌面仍显原球造成困惑
+                if (t.value !== 'original') {
+                    patch.advanced = { preserveOriginalVisual: false };
+                }
+                this.storage.updateProfile(this.editingBallId, patch);
                 this.onFullRefresh?.();
                 this.render();
                 return;
             }
             if (t.id === 'jier-ed-strip-frame' && this.editingBallId) {
                 const curIcon = this.storage.state.profiles[this.editingBallId]?.icon || {};
+                const stripOn = Boolean(t.checked);
+                const patch = {
+                    icon: { ...curIcon, stripFrame: stripOn },
+                };
+                // 勾选「隐藏原球边框与底色」与「桌面保留原视觉」互斥，勾选无框贴纸时自动解除保留原视觉
+                if (stripOn) {
+                    patch.advanced = { preserveOriginalVisual: false };
+                }
+                this.storage.updateProfile(this.editingBallId, patch);
+                this.onFullRefresh?.();
+                this.render();
+                return;
+            }
+            if (t.id === 'jier-ed-preserve-orig' && this.editingBallId) {
+                const preserveOn = Boolean(t.checked);
+                const curIcon = this.storage.state.profiles[this.editingBallId]?.icon || {};
                 this.storage.updateProfile(this.editingBallId, {
-                    icon: { ...curIcon, stripFrame: Boolean(t.checked) },
+                    ...(preserveOn ? { icon: { ...curIcon, stripFrame: false } } : {}),
+                    advanced: { preserveOriginalVisual: preserveOn },
                 });
                 this.onFullRefresh?.();
+                this.render();
                 return;
             }
             if (t.id === 'jier-ed-icon-file' && this.editingBallId && t.files?.[0]) {
@@ -1555,8 +1710,10 @@ export class HubPanel {
                     const iconId = `ic_${this.editingBallId}_${Date.now()}`;
                     await this.storage.icons.save(iconId, dataUrl);
                     const curIcon = this.storage.state.profiles[this.editingBallId]?.icon || {};
+                    // 上传新图标时自动取消「桌面保留原视觉」，确保桌面与轮盘同步立即换图
                     this.storage.updateProfile(this.editingBallId, {
                         icon: { ...curIcon, type: 'upload', value: iconId },
+                        advanced: { preserveOriginalVisual: false },
                     });
                     this.onFullRefresh?.();
                     this.host.notify(`图标已压缩为 ${(dataUrl.length / 1024).toFixed(1)}KB 并存入本地图标库`, 'success');
@@ -1574,6 +1731,12 @@ export class HubPanel {
             }
             if (t.id === 'jier-ed-idle-shrink' && this.editingBallId) {
                 this.storage.updateItemLayout(this.editingBallId, { idleShrink: t.checked });
+                this.onFullRefresh?.();
+                this.render();
+                return;
+            }
+            if (t.id === 'jier-ed-edge-tuck' && this.editingBallId) {
+                this.styleEngine.applyBallDockConfig(this.editingBallId, { edgeTuck: Boolean(t.checked) });
                 this.onFullRefresh?.();
                 this.render();
                 return;
@@ -1639,6 +1802,20 @@ export class HubPanel {
             if (t.id === 'jier-set-lshrink') {
                 this.storage.getDeviceLayout().launcherIdleShrink = t.checked;
                 this.storage.save('launcher-shrink');
+                this.onFullRefresh?.();
+                this.render();
+                return;
+            }
+            if (t.id === 'jier-set-ltuck') {
+                const launcher = this.getLauncher?.();
+                if (launcher) {
+                    launcher.applyDockConfig({ edgeTuck: Boolean(t.checked) });
+                } else {
+                    const dl = this.storage.getDeviceLayout();
+                    if (t.checked && (dl.launcherDockMode || 'native') === 'native') dl.launcherDockMode = 'snap';
+                    dl.launcherEdgeTuck = Boolean(t.checked);
+                    this.storage.save('launcher-dock-config');
+                }
                 this.onFullRefresh?.();
                 this.render();
                 return;
@@ -1787,14 +1964,11 @@ export class HubPanel {
             stripFrame: iconType !== 'original' ? Boolean(stripFrameInput ? stripFrameInput.checked : curIcon.stripFrame) : false,
         };
 
-        const preserveOriginalVisual = Boolean(this.modal.querySelector('#jier-ed-preserve-orig')?.checked);
+        const preserveOriginalVisual = nextIcon.stripFrame
+            ? false
+            : Boolean(this.modal.querySelector('#jier-ed-preserve-orig')?.checked);
         const triggerMode = this.modal.querySelector('#jier-ed-trigger')?.value || 'auto';
         const elevateLayer = Boolean(this.modal.querySelector('#jier-ed-elevate')?.checked);
-        const kwRaw = this.modal.querySelector('#jier-ed-keywords')?.value || '';
-        const drawerKeywords = kwRaw
-            .split(/[,，]+/)
-            .map((s) => s.trim())
-            .filter(Boolean);
 
         this.storage.updateProfile(ballId, {
             name,
@@ -1804,7 +1978,6 @@ export class HubPanel {
                 preserveOriginalVisual,
                 triggerMode,
                 elevateLayer,
-                drawerKeywords,
             },
         });
         this.storage.updateItemLayout(ballId, {
@@ -1815,6 +1988,13 @@ export class HubPanel {
             idleShrink,
             idleScale: Number((idleScPct / 100).toFixed(2)),
         });
+        const edgeTuckInput = this.modal.querySelector('#jier-ed-edge-tuck');
+        if (edgeTuckInput) {
+            const curLayout = this.storage.getItemLayout(ballId);
+            if (Boolean(edgeTuckInput.checked) !== Boolean(curLayout?.edgeTuck)) {
+                this.styleEngine.applyBallDockConfig(ballId, { edgeTuck: Boolean(edgeTuckInput.checked) });
+            }
+        }
 
         this.onFullRefresh?.();
         this.host.notify(`已保存“${this._displayName(name)}”的全部管控配置`, 'success');

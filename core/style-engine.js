@@ -18,6 +18,8 @@ const ICON_OVERLAY_CSS = `
     [data-jier-icon-overridden="true"] {
         position: fixed;
         color: transparent !important;
+        -webkit-text-fill-color: transparent !important;
+        font-size: 0 !important;
         text-shadow: none !important;
         background-image: none !important;
     }
@@ -28,11 +30,16 @@ const ICON_OVERLAY_CSS = `
     [data-jier-icon-overridden="true"] > *:not(.jier-custom-icon-overlay):not([class*="badge"]):not([class*="count"]):not([class*="dot"]) {
         opacity: 0 !important;
     }
-    [data-jier-icon-strip-frame="true"] {
+    [data-jier-icon-strip-frame="true"],
+    [data-jier-icon-strip-frame="true"]:hover,
+    [data-jier-icon-strip-frame="true"]:focus,
+    [data-jier-icon-strip-frame="true"]:active {
         background: transparent !important;
         background-color: transparent !important;
         background-image: none !important;
+        border: none !important;
         border-color: transparent !important;
+        outline: none !important;
         box-shadow: none !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
@@ -73,6 +80,37 @@ const ICON_OVERLAY_CSS = `
         font-size: 18px !important;
         color: #fff !important;
     }
+    [data-jier-managed-pos="true"] {
+        right: auto !important;
+        bottom: auto !important;
+        margin: 0 !important;
+        transform: none !important;
+        touch-action: none !important;
+        transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), top 0.24s cubic-bezier(0.22, 1, 0.36, 1), translate 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, scale 0.2s ease !important;
+    }
+    [data-jier-managed-pos="true"]:not([data-jier-tuck-side]) {
+        translate: none !important;
+    }
+    [data-jier-tuck-side="left"] {
+        translate: -52% 0 !important;
+    }
+    [data-jier-tuck-side="right"] {
+        translate: 52% 0 !important;
+    }
+    [data-jier-tuck-side][data-jier-touch-active="true"],
+    [data-jier-tuck-side][data-jier-dragging="true"] {
+        translate: 0 0 !important;
+    }
+    @media (hover: hover) and (pointer: fine) {
+        [data-jier-tuck-side]:hover,
+        [data-jier-tuck-side]:focus-visible {
+            translate: 0 0 !important;
+        }
+    }
+    [data-jier-dragging="true"] {
+        transition: none !important;
+        cursor: grabbing !important;
+    }
 `;
 
 /**
@@ -102,10 +140,14 @@ export class StyleEngine {
         this.detector = detector;
         /** @type {Map<string, MutationObserver>} 针对在线桌面球防 JS 硬抢 z-index 的轻量监听 */
         this.zGuardObservers = new Map();
-        /** @type {WeakMap<HTMLElement, Function>} 手机轻触恢复闲置态监听 */
+        /** @type {WeakSet<HTMLElement>} 手机轻触恢复闲置态监听 */
         this.touchRestoreBound = new WeakSet();
+        /** @type {Map<HTMLElement, { timer: number | null, outsideHandler: Function | null }>} 统一轻触唤醒状态管理（闲置恢复 + 半埋探出防误触） */
+        this.touchWakeMap = new Map();
         /** @type {Map<HTMLElement, { ballId: string, handler: Function }>} 沿边排布后真实拖拽自动解锁监听 */
         this.dragUnlockHandlers = new Map();
+        /** @type {Map<HTMLElement, { ballId: string, onDown: Function }>} 吉尔接管停靠模式拖拽与防误触监听 */
+        this.managedDragHandlers = new Map();
         /** @type {Set<ShadowRoot>} 已注入内部样式表的 open ShadowRoot 集合 */
         this.managedShadowRoots = new Set();
     }
@@ -189,6 +231,377 @@ export class StyleEngine {
             try { el.removeEventListener('pointerdown', rec.handler, true); } catch {}
         }
         this.dragUnlockHandlers.clear();
+    }
+
+    /**
+     * 统一唤醒桌面球（解除半埋/闲置态并在超时或点击外部后自动收回）
+     */
+    _wakeTouchActive(el, durationMs = 3200, { dismissOnOutside = true } = {}) {
+        if (!el || !el.isConnected) return;
+        this._clearTouchActive(el, false);
+        el.setAttribute('data-jier-touch-active', 'true');
+        let outsideHandler = null;
+        if (dismissOnOutside) {
+            outsideHandler = (ev) => {
+                const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
+                if (path.includes(el) || ev.target === el || el.contains(ev.target)) return;
+                this._clearTouchActive(el, true);
+            };
+            document.addEventListener('pointerdown', outsideHandler, true);
+        }
+        const timer = setTimeout(() => {
+            this._clearTouchActive(el, true);
+        }, durationMs);
+        this.touchWakeMap.set(el, { timer, outsideHandler });
+    }
+
+    _clearTouchActive(el, removeAttr = true) {
+        if (!el) return;
+        const rec = this.touchWakeMap.get(el);
+        if (rec) {
+            if (rec.timer) clearTimeout(rec.timer);
+            if (rec.outsideHandler) {
+                try { document.removeEventListener('pointerdown', rec.outsideHandler, true); } catch {}
+            }
+            this.touchWakeMap.delete(el);
+        }
+        if (removeAttr) {
+            try { el.removeAttribute('data-jier-touch-active'); } catch {}
+        }
+    }
+
+    _clearAllTouchWakes() {
+        for (const el of Array.from(this.touchWakeMap.keys())) {
+            this._clearTouchActive(el, true);
+        }
+    }
+
+    /**
+     * 判断某桌面球是否处于吉尔接管定位态（自由停放 / 自动贴边 / 贴边半埋）
+     */
+    isManagedDock(item) {
+        return Boolean(item && (item.dockMode === 'free' || item.dockMode === 'snap' || item.edgeTuck));
+    }
+
+    /**
+     * 计算桌面球当前的可视宽高（用于贴边对齐与半埋判定）
+     */
+    _getVisualBoxSize(ballId, el, item) {
+        const raw = this.measureRawSize(ballId, el);
+        const scale = Number(item?.scale) || 1;
+        if (raw) {
+            return {
+                width: Math.max(24, Math.round(raw.width * scale)),
+                height: Math.max(24, Math.round(raw.height * scale)),
+            };
+        }
+        try {
+            const r = el?.getBoundingClientRect?.();
+            if (r && r.width > 0 && r.height > 0) {
+                return { width: Math.round(r.width), height: Math.round(r.height) };
+            }
+        } catch {}
+        return { width: 48, height: 48 };
+    }
+
+    /**
+     * 根据停靠模式与当前位置，计算贴边半埋方向（'left' | 'right' | null）
+     */
+    _computeTuckSide(ballId, el, item) {
+        if (!item?.edgeTuck || !item?.customPos) return null;
+        const vw = window.innerWidth || 1280;
+        const { width: visW } = this._getVisualBoxSize(ballId, el, item);
+        const left = Number(item.customPos.left);
+        if (!Number.isFinite(left)) return null;
+        if (item.dockMode === 'snap') {
+            return left + visW / 2 < vw / 2 ? 'left' : 'right';
+        }
+        // 自由停放模式：仅当球停靠在靠近左/右屏边 28px 内时触发半埋，放屏幕中间不半埋
+        if (left <= 28) return 'left';
+        if (vw - (left + visW) <= 28) return 'right';
+        return null;
+    }
+
+    /**
+     * 为单个桌面悬浮球应用停靠模式与贴边半埋设置（自动采样/钳制坐标、贴边对齐与平滑触发半埋）
+     */
+    applyBallDockConfig(ballId, { dockMode = undefined, edgeTuck = undefined, silentSave = false } = {}) {
+        const deviceLayout = this.storage.getDeviceLayout();
+        const item = deviceLayout.items[ballId];
+        if (!item) return false;
+        const el = this.detector.onlineMap.get(ballId);
+
+        let nextMode = dockMode !== undefined ? dockMode : item.dockMode || 'native';
+        let nextTuck = edgeTuck !== undefined ? Boolean(edgeTuck) : Boolean(item.edgeTuck);
+
+        // 防呆联动：在「原插件默认」下直接勾选「贴边半埋」时，自动切为「自动贴边」使其立刻贴边并触发半埋
+        if (edgeTuck === true && dockMode === undefined && nextMode === 'native') {
+            nextMode = 'snap';
+        }
+        // 切回「原插件默认」时彻底归还位置控制权，关闭吉尔半埋
+        if (dockMode === 'native') {
+            nextTuck = false;
+            item.dockMode = 'native';
+            item.edgeTuck = false;
+            item.customPos = null;
+            if (el) {
+                el.removeAttribute('data-jier-managed-pos');
+                el.removeAttribute('data-jier-tuck-side');
+                el.removeAttribute('data-jier-dragging');
+                this._clearTouchActive(el, true);
+            }
+            if (!silentSave) this.storage.save('dock-config');
+            return true;
+        }
+
+        item.dockMode = nextMode;
+        item.edgeTuck = nextTuck;
+
+        // 采样并规范化可视坐标（若原插件此前把球半埋出界，立刻拽回完整可视区）
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 800;
+        const { width: visW, height: visH } = this._getVisualBoxSize(ballId, el, item);
+        let curLeft = item.customPos?.left;
+        let curTop = item.customPos?.top;
+        if (typeof curLeft !== 'number' || typeof curTop !== 'number') {
+            if (el && el.isConnected) {
+                const r = el.getBoundingClientRect();
+                curLeft = r.left;
+                curTop = r.top;
+            } else {
+                curLeft = vw - visW - 14;
+                curTop = Math.round(vh * 0.5);
+            }
+        }
+
+        let finalLeft;
+        const finalTop = clamp(Math.round(curTop), 8, Math.max(8, vh - visH - 8));
+        if (nextMode === 'snap') {
+            const side = curLeft + visW / 2 < vw / 2 ? 'left' : 'right';
+            const edgeM = nextTuck ? 2 : 10;
+            finalLeft = side === 'left' ? edgeM : Math.max(edgeM, vw - visW - edgeM);
+        } else {
+            const minM = nextTuck ? 2 : 6;
+            finalLeft = clamp(Math.round(curLeft), minM, Math.max(minM, vw - visW - minM));
+            if (nextTuck) {
+                if (finalLeft <= 28) finalLeft = 2;
+                else if (vw - (finalLeft + visW) <= 28) finalLeft = Math.max(2, vw - visW - 2);
+            }
+        }
+
+        item.customPos = { left: Math.round(finalLeft), top: Math.round(finalTop) };
+
+        // 若启用了半埋且处于贴边位，先短暂展露 750ms 完成贴边动画后再优雅半埋
+        if (el && nextTuck) {
+            this._wakeTouchActive(el, 750, { dismissOnOutside: false });
+        } else if (el && !nextTuck) {
+            this._clearTouchActive(el, true);
+        }
+
+        if (!silentSave) this.storage.save('dock-config');
+        return true;
+    }
+
+    /**
+     * 为吉尔接管态的桌面球绑定统一拖拽接管、自动贴边、贴边半埋与手机端防误触（首次轻触仅探出、二次轻触才打开）
+     */
+    _syncManagedDrag(ballId, el, isManaged) {
+        if (!el) return;
+        const existing = this.managedDragHandlers.get(el);
+        if (!isManaged) {
+            if (existing) {
+                try { el.removeEventListener('pointerdown', existing.onDown, true); } catch {}
+                this.managedDragHandlers.delete(el);
+            }
+            el.removeAttribute('data-jier-managed-pos');
+            el.removeAttribute('data-jier-tuck-side');
+            el.removeAttribute('data-jier-dragging');
+            return;
+        }
+        if (existing && existing.ballId === ballId) return;
+        if (existing) {
+            try { el.removeEventListener('pointerdown', existing.onDown, true); } catch {}
+            this.managedDragHandlers.delete(el);
+        }
+
+        let syntheticCancel = false;
+        let suppressClickUntil = 0;
+
+        const blockTrailingMouseClick = (ev) => {
+            if (!ev.isTrusted) return;
+            if (Date.now() <= suppressClickUntil) {
+                ev.preventDefault();
+                ev.stopImmediatePropagation();
+            }
+        };
+
+        const onDown = (e) => {
+            if (!e.isTrusted) return;
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+            const deviceLayout = this.storage.getDeviceLayout();
+            const curItem = deviceLayout.items[ballId];
+            if (!this.isManagedDock(curItem)) return;
+
+            const isTouchGuard = e.pointerType === 'touch' || e.pointerType === 'pen' || this.storage.currentDevice === 'mobile';
+            const isTuckedSleeping =
+                isTouchGuard &&
+                el.hasAttribute('data-jier-tuck-side') &&
+                !el.hasAttribute('data-jier-touch-active');
+
+            // 手机端半埋防误触：首次按下沉睡半埋球时立即阻断原插件按下事件，防止意外触发打开
+            if (isTuckedSleeping) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                suppressClickUntil = Date.now() + 500;
+            }
+
+            const vw = window.innerWidth || 1280;
+            const vh = window.innerHeight || 800;
+            const { width: visW, height: visH } = this._getVisualBoxSize(ballId, el, curItem);
+            const rect = el.getBoundingClientRect();
+            const startLeft = typeof curItem.customPos?.left === 'number' ? curItem.customPos.left : Math.round(rect.left);
+            const startTop = typeof curItem.customPos?.top === 'number' ? curItem.customPos.top : Math.round(rect.top);
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const pid = e.pointerId;
+            let moved = false;
+            let lastLeft = startLeft;
+            let lastTop = startTop;
+
+            const cleanup = () => {
+                window.removeEventListener('pointermove', onMove, true);
+                window.removeEventListener('pointerup', onUp, true);
+                window.removeEventListener('pointercancel', onUp, true);
+                window.removeEventListener('mousemove', blockTrailingMouseClick, true);
+                window.removeEventListener('mouseup', blockTrailingMouseClick, true);
+                window.removeEventListener('click', blockTrailingMouseClick, true);
+            };
+
+            const onMove = (me) => {
+                if (!me.isTrusted || me.pointerId !== pid) return;
+                const dx = me.clientX - startX;
+                const dy = me.clientY - startY;
+                if (!moved && Math.hypot(dx, dy) > 5) {
+                    moved = true;
+                    el.setAttribute('data-jier-dragging', 'true');
+                    el.removeAttribute('data-jier-tuck-side');
+                    // 优雅通知原插件取消其自身手势追踪，防止残留 dragging 样式
+                    if (!isTuckedSleeping) {
+                        syntheticCancel = true;
+                        try {
+                            el.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, cancelable: false, composed: true, pointerId: pid }));
+                        } catch {}
+                        syntheticCancel = false;
+                    }
+                    suppressClickUntil = Date.now() + 800;
+                }
+                if (!moved) return;
+
+                me.preventDefault();
+                me.stopImmediatePropagation();
+                lastLeft = clamp(Math.round(startLeft + dx), 2, Math.max(2, vw - visW - 2));
+                lastTop = clamp(Math.round(startTop + dy), 6, Math.max(6, vh - visH - 6));
+                el.style.setProperty('left', `${lastLeft}px`, 'important');
+                el.style.setProperty('top', `${lastTop}px`, 'important');
+            };
+
+            const onUp = (ue) => {
+                if (syntheticCancel) return;
+                if (ue.pointerId !== undefined && ue.pointerId !== pid) return;
+
+                if (moved) {
+                    ue.preventDefault();
+                    ue.stopImmediatePropagation();
+                    suppressClickUntil = Date.now() + 450;
+                    cleanup();
+                    // 保持 450ms 内拦截随后冒泡的 click，防止拖完松手误开原插件页面
+                    window.addEventListener('click', blockTrailingMouseClick, true);
+                    setTimeout(() => window.removeEventListener('click', blockTrailingMouseClick, true), 460);
+
+                    const liveItem = this.storage.getDeviceLayout().items[ballId];
+                    if (liveItem) {
+                        const mode = liveItem.dockMode || 'free';
+                        const tuck = Boolean(liveItem.edgeTuck);
+                        let finalLeft = lastLeft;
+                        const finalTop = clamp(lastTop, 8, Math.max(8, vh - visH - 8));
+                        if (mode === 'snap') {
+                            const edgeM = tuck ? 2 : 10;
+                            finalLeft = lastLeft + visW / 2 < vw / 2 ? edgeM : Math.max(edgeM, vw - visW - edgeM);
+                        } else if (tuck) {
+                            if (finalLeft <= 28) finalLeft = 2;
+                            else if (vw - (finalLeft + visW) <= 28) finalLeft = Math.max(2, vw - visW - 2);
+                        }
+                        liveItem.customPos = { left: Math.round(finalLeft), top: Math.round(finalTop) };
+                        this.storage.save('managed-drag');
+                    }
+
+                    // 先固化当前拖放帧再解除 dragging 并交给 CSS 过渡平滑滑向贴边位；同步失焦防止 <button> 留焦阻挡半埋
+                    void el.offsetWidth;
+                    el.removeAttribute('data-jier-dragging');
+                    try { el.blur?.(); } catch {}
+                    const afterItem = this.storage.getDeviceLayout().items[ballId];
+                    const willTuck = Boolean(afterItem && this._computeTuckSide(ballId, el, afterItem));
+                    if (willTuck) {
+                        // 贴边后先展示完整外观约 750ms，随后平滑缩进边缘半埋
+                        this._wakeTouchActive(el, 750, { dismissOnOutside: false });
+                    }
+                    this.applyAll();
+                    el.style.removeProperty('left');
+                    el.style.removeProperty('top');
+                    return;
+                }
+
+                cleanup();
+
+                // 手机端半埋防误触：首次轻触（位移 <= 5px）只探出全貌，拦截此次打开，等待用户二次轻触
+                if (isTuckedSleeping) {
+                    ue.preventDefault();
+                    ue.stopImmediatePropagation();
+                    suppressClickUntil = Date.now() + 450;
+                    window.addEventListener('click', blockTrailingMouseClick, true);
+                    setTimeout(() => window.removeEventListener('click', blockTrailingMouseClick, true), 460);
+                    this._wakeTouchActive(el, 3200, { dismissOnOutside: true });
+                    return;
+                }
+
+                // 已唤醒状态下的二次轻触（或普通单击）：刷新短暂保持期并彻底放行原插件单击
+                if (isTouchGuard && el.hasAttribute('data-jier-tuck-side')) {
+                    this._wakeTouchActive(el, 1200, { dismissOnOutside: true });
+                }
+            };
+
+            window.addEventListener('pointermove', onMove, true);
+            window.addEventListener('pointerup', onUp, true);
+            window.addEventListener('pointercancel', onUp, true);
+            if (isTuckedSleeping) {
+                window.addEventListener('mousedown', blockTrailingMouseClick, true);
+                window.addEventListener('mouseup', blockTrailingMouseClick, true);
+                window.addEventListener('click', blockTrailingMouseClick, true);
+                setTimeout(() => {
+                    window.removeEventListener('mousedown', blockTrailingMouseClick, true);
+                    window.removeEventListener('mouseup', blockTrailingMouseClick, true);
+                    window.removeEventListener('click', blockTrailingMouseClick, true);
+                }, 460);
+            }
+        };
+
+        el.addEventListener('pointerdown', onDown, true);
+        this.managedDragHandlers.set(el, { ballId, onDown });
+    }
+
+    _clearAllManagedDrags() {
+        for (const [el, rec] of this.managedDragHandlers.entries()) {
+            try { el.removeEventListener('pointerdown', rec.onDown, true); } catch {}
+            try {
+                el.removeAttribute('data-jier-managed-pos');
+                el.removeAttribute('data-jier-tuck-side');
+                el.removeAttribute('data-jier-dragging');
+                el.style.removeProperty('left');
+                el.style.removeProperty('top');
+            } catch {}
+        }
+        this.managedDragHandlers.clear();
     }
 
     _clearAllShadowStyles() {
@@ -317,20 +730,16 @@ export class StyleEngine {
     }
 
     /**
-     * 给在线桌面球绑定移动端轻触恢复闲置态
+     * 给在线桌面球绑定移动端轻触恢复闲置态（若当前球处于半埋态则交由 _syncManagedDrag 防误触统一调度）
      */
     _bindTouchWakeup(el) {
         if (!el || this.touchRestoreBound.has(el)) return;
         this.touchRestoreBound.add(el);
-        let releaseTimer = null;
         el.addEventListener(
             'pointerdown',
             () => {
-                el.setAttribute('data-jier-touch-active', 'true');
-                clearTimeout(releaseTimer);
-                releaseTimer = setTimeout(() => {
-                    el.removeAttribute('data-jier-touch-active');
-                }, 2200);
+                if (el.hasAttribute('data-jier-tuck-side')) return;
+                this._wakeTouchActive(el, 2200, { dismissOnOutside: false });
             },
             { passive: true },
         );
@@ -396,20 +805,43 @@ export class StyleEngine {
         }
 
         const icon = profile.icon || {};
+        const renderKey = `${icon.type || ''}:${icon.value || ''}`;
         if (icon.type === 'emoji') {
-            overlay.innerHTML = `<span class="jier-ov-emoji">${icon.value || '⭐'}</span>`;
+            if (overlay.dataset.jierIconKey !== renderKey) {
+                overlay.dataset.jierIconKey = renderKey;
+                overlay.innerHTML = `<span class="jier-ov-emoji">${icon.value || '⭐'}</span>`;
+            }
         } else if (icon.type === 'fa') {
-            overlay.innerHTML = `<i class="${icon.value || 'fa-solid fa-star'} jier-ov-fa"></i>`;
+            if (overlay.dataset.jierIconKey !== renderKey) {
+                overlay.dataset.jierIconKey = renderKey;
+                overlay.innerHTML = `<i class="${icon.value || 'fa-solid fa-star'} jier-ov-fa"></i>`;
+            }
         } else if (icon.type === 'url' && icon.value) {
-            overlay.innerHTML = `<img class="jier-ov-img" src="${escapeCssUrl(icon.value)}" alt="" />`;
+            if (overlay.dataset.jierIconKey !== renderKey) {
+                overlay.dataset.jierIconKey = renderKey;
+                overlay.innerHTML = `<img class="jier-ov-img" src="${escapeCssUrl(icon.value)}" alt="" draggable="false" />`;
+            }
         } else if (icon.type === 'upload' && icon.value) {
             const cached = this.storage.icons.cache.get(icon.value);
             if (cached) {
-                overlay.innerHTML = `<img class="jier-ov-img" src="${cached}" alt="" />`;
+                if (overlay.dataset.jierIconKey !== renderKey || !overlay.querySelector('img.jier-ov-img')) {
+                    overlay.dataset.jierIconKey = renderKey;
+                    overlay.innerHTML = `<img class="jier-ov-img" src="${cached}" alt="" draggable="false" />`;
+                }
             } else {
-                this.storage.icons.get(icon.value).then((dataUrl) => {
-                    if (dataUrl && overlay.isConnected) {
-                        overlay.innerHTML = `<img class="jier-ov-img" src="${dataUrl}" alt="" />`;
+                const reqIconId = icon.value;
+                this.storage.icons.get(reqIconId).then((dataUrl) => {
+                    if (!el.isConnected || !overlay.isConnected) return;
+                    const latestIcon = this.storage.state.profiles[profile.id]?.icon;
+                    if (!latestIcon || latestIcon.type !== 'upload' || latestIcon.value !== reqIconId) return;
+                    if (dataUrl) {
+                        overlay.dataset.jierIconKey = renderKey;
+                        overlay.innerHTML = `<img class="jier-ov-img" src="${dataUrl}" alt="" draggable="false" />`;
+                    } else {
+                        // 本地库缺失该图片时自动安全回退原图标，防止悬浮球变成透明空白
+                        el.removeAttribute('data-jier-icon-overridden');
+                        el.removeAttribute('data-jier-icon-strip-frame');
+                        overlay.remove();
                     }
                 });
             }
@@ -429,12 +861,14 @@ export class StyleEngine {
             (document.head || document.documentElement).appendChild(runtimeStyle);
         }
 
-        // 总开关关闭时：无痕清空一切注入样式、Shadow 样式、拖拽解锁与图标覆盖层
+        // 总开关关闭时：无痕清空一切注入样式、Shadow 样式、拖拽接管/解锁、半埋状态与图标覆盖层
         if (!enabled) {
             runtimeStyle.textContent = '';
             this.clearPreflight();
             this._clearAllShadowStyles();
             this._clearAllDragUnlocks();
+            this._clearAllManagedDrags();
+            this._clearAllTouchWakes();
             this.host.writeFastCssCache('');
             this._syncZGuards(new Map());
             for (const el of this.detector.onlineMap.values()) {
@@ -494,6 +928,8 @@ export class StyleEngine {
                 if (onlineEl) {
                     this._syncDesktopIconOverlay(onlineEl, profile, false);
                     this._syncDragUnlock(ballId, onlineEl, false);
+                    this._syncManagedDrag(ballId, onlineEl, false);
+                    this._clearTouchActive(onlineEl, true);
                 }
                 continue;
             }
@@ -502,7 +938,15 @@ export class StyleEngine {
             const zIndex = this.computeZIndex(item);
             const scaleVal = clamp(Number(item.scale) || 1, 0.4, 1.8);
             const origin = this.computeSmartOrigin(onlineEl);
+            const isManaged = this.isManagedDock(item);
+
+            // 若开启了吉尔接管模式但尚无坐标，自动采样当前屏幕可视位置作为基准
+            if (isManaged && (!item.customPos || typeof item.customPos.left !== 'number' || typeof item.customPos.top !== 'number')) {
+                this.applyBallDockConfig(ballId, { dockMode: item.dockMode || 'free', edgeTuck: Boolean(item.edgeTuck), silentSave: true });
+            }
+
             const hasCustomPos = Boolean(item.customPos && typeof item.customPos.left === 'number' && typeof item.customPos.top === 'number');
+            const tuckSide = isManaged && onlineEl ? this._computeTuckSide(ballId, onlineEl, item) : null;
 
             const posCss = hasCustomPos
                 ? `left: ${Math.round(item.customPos.left)}px !important; top: ${Math.round(item.customPos.top)}px !important; right: auto !important; bottom: auto !important`
@@ -526,15 +970,25 @@ export class StyleEngine {
                 needScaleCss ? `scale: ${needIdleHover ? idleScale : scaleVal} !important` : '',
                 needScaleCss ? `transform-origin: ${origin} !important` : '',
                 item.idleFade ? `opacity: ${idleOpacity} !important` : '',
-                needIdleHover ? `transition: opacity 0.2s ease, scale 0.2s ease !important` : '',
+                isManaged ? `transform: none !important; margin: 0 !important` : '',
+                needIdleHover && !isManaged ? `transition: opacity 0.2s ease, scale 0.2s ease !important` : '',
                 posCss,
             ]
                 .filter(Boolean)
                 .join('; ');
 
+            // 高特异性接管/半埋规则（压过第三方插件自带的 #id .cls !important transform 偏移）
+            const hiManagedSel = isShadowBall
+                ? (innerSel ? `${innerSel}[data-jier-managed-pos="true"]` : `${attrSel}[data-jier-managed-pos="true"]`)
+                : (stableSel ? `${stableSel}[data-jier-managed-pos="true"]` : `${attrSel}[data-jier-managed-pos="true"]`);
+            const hiManagedRule = isManaged
+                ? `${hiManagedSel} { transform: none !important; right: auto !important; bottom: auto !important; margin: 0 !important; ${tuckSide ? '' : 'translate: none !important;'} }`
+                : '';
+
             if (isShadowBall) {
                 if (shadowRoot) {
                     pushShadowChunk(shadowRoot, `${targetSelectors} { ${baseDecls}; }`);
+                    if (hiManagedRule) pushShadowChunk(shadowRoot, hiManagedRule);
                     if (needIdleHover) {
                         const activeSelectors = [
                             `${attrSel}:hover`,
@@ -554,6 +1008,7 @@ export class StyleEngine {
                 }
             } else {
                 runtimeChunks.push(`${targetSelectors} { ${baseDecls}; }`);
+                if (hiManagedRule) runtimeChunks.push(hiManagedRule);
                 if (stableSel) {
                     preflightChunks.push(`${stableSel} { ${baseDecls}; }`);
                 }
@@ -575,7 +1030,19 @@ export class StyleEngine {
                 const guardEl = isShadowBall && shadowHost && !shadowHostIsContents ? shadowHost : onlineEl;
                 desktopTargets.set(ballId, { el: guardEl, zIndex });
                 if (needIdleHover) this._bindTouchWakeup(onlineEl);
-                this._syncDragUnlock(ballId, onlineEl, hasCustomPos);
+                if (isManaged) {
+                    onlineEl.setAttribute('data-jier-managed-pos', 'true');
+                    if (tuckSide) {
+                        onlineEl.setAttribute('data-jier-tuck-side', tuckSide);
+                    } else {
+                        onlineEl.removeAttribute('data-jier-tuck-side');
+                    }
+                    this._syncDragUnlock(ballId, onlineEl, false);
+                    this._syncManagedDrag(ballId, onlineEl, true);
+                } else {
+                    this._syncManagedDrag(ballId, onlineEl, false);
+                    this._syncDragUnlock(ballId, onlineEl, hasCustomPos);
+                }
 
                 const hasCustomIcon =
                     profile.icon &&
@@ -583,6 +1050,27 @@ export class StyleEngine {
                     Boolean(profile.icon.value) &&
                     !profile.advanced?.preserveOriginalVisual;
                 this._syncDesktopIconOverlay(onlineEl, profile, hasCustomIcon);
+
+                // 对开启自定义图标的球叠加高特异性选择器（压过第三方插件自带的 #id .cls !important 规则）
+                if (hasCustomIcon) {
+                    const hiSel = isShadowBall
+                        ? (innerSel ? `${innerSel}[data-jier-icon-overridden="true"]` : `${attrSel}[data-jier-icon-overridden="true"]`)
+                        : (stableSel ? `${stableSel}[data-jier-icon-overridden="true"]` : `${attrSel}[data-jier-icon-overridden="true"]`);
+                    const hiOverRule = `${hiSel} { color: transparent !important; -webkit-text-fill-color: transparent !important; font-size: 0 !important; text-shadow: none !important; background-image: none !important; }`;
+                    const hiStripSel = isShadowBall
+                        ? (innerSel ? `${innerSel}[data-jier-icon-strip-frame="true"]` : `${attrSel}[data-jier-icon-strip-frame="true"]`)
+                        : (stableSel ? `${stableSel}[data-jier-icon-strip-frame="true"]` : `${attrSel}[data-jier-icon-strip-frame="true"]`);
+                    const hiStripRule = profile.icon?.stripFrame
+                        ? `${hiStripSel}, ${hiStripSel}:hover, ${hiStripSel}:focus { background: transparent !important; background-color: transparent !important; background-image: none !important; border: none !important; box-shadow: none !important; outline: none !important; }`
+                        : '';
+                    if (isShadowBall && shadowRoot) {
+                        pushShadowChunk(shadowRoot, hiOverRule);
+                        if (hiStripRule) pushShadowChunk(shadowRoot, hiStripRule);
+                    } else {
+                        runtimeChunks.push(hiOverRule);
+                        if (hiStripRule) runtimeChunks.push(hiStripRule);
+                    }
+                }
             }
         }
 
@@ -633,6 +1121,8 @@ export class StyleEngine {
         this.clearPreflight();
         this._clearAllShadowStyles();
         this._clearAllDragUnlocks();
+        this._clearAllManagedDrags();
+        this._clearAllTouchWakes();
         const el = document.getElementById(RUNTIME_STYLE_ID);
         if (el) el.remove();
         this.host.writeFastCssCache('');

@@ -87,10 +87,11 @@ export class AutoArranger {
                 maxColWidth = 0;
             }
 
+            const itemMargin = (!entry.isSelf && entry.item?.edgeTuck && colOffset === 0) ? 2 : edgeMargin;
             const left =
                 side === 'left'
-                    ? edgeMargin + colOffset
-                    : Math.max(edgeMargin, vw - edgeMargin - visW - colOffset);
+                    ? itemMargin + colOffset
+                    : Math.max(itemMargin, vw - itemMargin - visW - colOffset);
 
             if (entry.isSelf) {
                 const clampedTop = Math.min(Math.max(16, curTop), Math.max(16, vh - visH - 16));
@@ -125,7 +126,10 @@ export class AutoArranger {
         const deviceLayout = this.storage.getDeviceLayout();
         let count = 0;
         for (const item of Object.values(deviceLayout.items)) {
-            if (item && item.customPos) {
+            if (!item || !item.customPos) continue;
+            // 若该球正在使用吉尔接管停靠（自由停放 / 自动贴边 / 贴边半埋），仅解除非接管球的排布锁
+            const isManaged = item.dockMode === 'free' || item.dockMode === 'snap' || Boolean(item.edgeTuck);
+            if (!isManaged) {
                 item.customPos = null;
                 count++;
             }
@@ -152,10 +156,11 @@ export class AutoArranger {
             if (!rect.width && !rect.height) continue;
 
             if (item.customPos && typeof item.customPos.left === 'number' && typeof item.customPos.top === 'number') {
-                // 已经由“沿边理球”设置坐标的球：缩放窗口时按视口安全区平滑回夹
-                const maxLeft = Math.max(margin, vw - rect.width - margin);
+                // 已经由“沿边理球”或停靠接管设置坐标的球：缩放窗口时按视口安全区平滑回夹（半埋球贴紧 2px，普通球留 8px）
+                const m = item.edgeTuck ? 2 : margin;
+                const maxLeft = Math.max(m, vw - rect.width - m);
                 const maxTop = Math.max(margin, vh - rect.height - margin);
-                const safeLeft = Math.round(Math.min(Math.max(margin, item.customPos.left), maxLeft));
+                const safeLeft = Math.round(Math.min(Math.max(m, item.customPos.left), maxLeft));
                 const safeTop = Math.round(Math.min(Math.max(margin, item.customPos.top), maxTop));
                 if (safeLeft !== item.customPos.left || safeTop !== item.customPos.top) {
                     item.customPos = { left: safeLeft, top: safeTop };

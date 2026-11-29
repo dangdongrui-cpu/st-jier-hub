@@ -7,7 +7,7 @@
  * 支持「轮盘底盘」开关、多球自动分页与滚轮翻圈、边缘防裁切自动弹移、右键透传原球菜单
  */
 
-import { escapeHtml, formatDisplayTitle, svgIcon, renderBallIconHtml, hydrateAsyncIcons } from './icons.js?v=1.0.0';
+import { escapeHtml, formatDisplayTitle, svgIcon, renderBallIconHtml, hydrateAsyncIcons } from './icons.js?v=1.1.0';
 
 function clamp(val, min, max) {
     return Math.min(max, Math.max(min, val));
@@ -111,6 +111,7 @@ export class HubQuickMenu {
         this.coreEl.addEventListener('mouseleave', () => this._hideHud());
         this.coreEl.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (e.isTrusted && Date.now() - (this._openedAt || 0) < 180) return;
             this.close();
             this.onOpenConsole?.();
         });
@@ -154,6 +155,7 @@ export class HubQuickMenu {
         this.syncTheme();
         this.page = 0;
         this.isOpen = true;
+        this._openedAt = Date.now();
         this.detector.scanNow();
         this._attachGlobalListeners();
         this.render();
@@ -640,6 +642,7 @@ export class HubQuickMenu {
         btn.addEventListener('mouseleave', () => this._hideHud());
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (e.isTrusted && Date.now() - (this._openedAt || 0) < 180) return;
             onClick();
         });
         this.nodesEl.appendChild(btn);
@@ -709,6 +712,7 @@ export class HubQuickMenu {
 
         this.tableEl.onclick = (e) => {
             e.stopPropagation();
+            if (e.isTrusted && Date.now() - (this._openedAt || 0) < 180) return;
             const actBtn = e.target.closest('[data-qact]');
             if (actBtn) {
                 const act = actBtn.getAttribute('data-qact');
