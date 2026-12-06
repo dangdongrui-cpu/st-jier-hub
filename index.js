@@ -1,17 +1,17 @@
 /**
- * 吉尔总控中心 (ST-JierHub) v1.2.0 主入口
+ * 吉尔总控中心 (ST-JierHub) v1.2.1 主入口
  * 零闪屏早启动 -> 宿主就绪 -> 三层存储载入 -> 核心探测/样式/代理/排布引擎协同 -> 纯鸟入口、三形态快捷层与完整控制台挂载
  */
 
-import { HostAdapter } from './core/host-adapter.js?v=1.2.0';
-import { StorageManager } from './core/storage.js?v=1.2.0';
-import { BallDetector } from './core/detector.js?v=1.2.0';
-import { StyleEngine } from './core/style-engine.js?v=1.2.0';
-import { ActionBridge } from './core/action-bridge.js?v=1.2.0';
-import { AutoArranger } from './core/auto-arrange.js?v=1.2.0';
-import { HubLauncher } from './ui/launcher.js?v=1.2.0';
-import { HubQuickMenu, QUICK_MODE_ORDER } from './ui/quick-menu.js?v=1.2.0';
-import { HubPanel } from './ui/panel.js?v=1.2.0';
+import { HostAdapter } from './core/host-adapter.js?v=1.2.1';
+import { StorageManager } from './core/storage.js?v=1.2.1';
+import { BallDetector } from './core/detector.js?v=1.2.1';
+import { StyleEngine } from './core/style-engine.js?v=1.2.1';
+import { ActionBridge } from './core/action-bridge.js?v=1.2.1';
+import { AutoArranger } from './core/auto-arrange.js?v=1.2.1';
+import { HubLauncher } from './ui/launcher.js?v=1.2.1';
+import { HubQuickMenu, QUICK_MODE_ORDER } from './ui/quick-menu.js?v=1.2.1';
+import { HubPanel } from './ui/panel.js?v=1.2.1';
 
 // =========================================================================
 // 第 0 毫秒零闪屏预注入：在等待异步上下文与其他插件加载前，立即埋伏静态 CSS 规则
@@ -345,7 +345,7 @@ async function bootstrapJierHub() {
 
     // 暴露全局调试与未来开放注册协议预留口
     window.STJierHub = {
-        version: '1.2.0',
+        version: '1.2.1',
         source: window.__ST_JIER_HUB_SOURCE__,
         host,
         storage,
@@ -411,7 +411,7 @@ async function bootstrapJierHub() {
         },
     };
 
-    console.info(`[吉尔总控中心] v1.2.0 启动完成 | 宿主: ${host.getHostName()} | 端型: ${storage.currentDevice}`);
+    console.info(`[吉尔总控中心] v1.2.1 启动完成 | 宿主: ${host.getHostName()} | 端型: ${storage.currentDevice}`);
 }
 
 bootstrapJierHub().catch((err) => {

@@ -74,6 +74,7 @@ export class BallDetector {
         /** @type {Map<HTMLElement, number>} 待观察停留时长的新候选节点 */
         this.pendingTimers = new Map();
 
+        this.htmlObserver = null;
         this.bodyObserver = null;
         this.sheldObserver = null;
         this.rebindPulseTimer = null;
@@ -161,7 +162,15 @@ export class BallDetector {
      */
     isHardProtected(el) {
         if (!el || el.nodeType !== 1) return true;
-        if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE' || el.tagName === 'LINK' || el.tagName === 'META') {
+        if (
+            el.tagName === 'HTML' ||
+            el.tagName === 'HEAD' ||
+            el.tagName === 'BODY' ||
+            el.tagName === 'SCRIPT' ||
+            el.tagName === 'STYLE' ||
+            el.tagName === 'LINK' ||
+            el.tagName === 'META'
+        ) {
             return true;
         }
         if (el.hasAttribute('data-jier-hub-own') || el.closest('[data-jier-hub-own="true"]')) {
@@ -356,9 +365,11 @@ export class BallDetector {
         const parent = el.parentElement;
         const parentSelector = shadowHost
             ? this._computeHostSelector(shadowHost) || 'shadow'
-            : parent && parent !== document.body && parent.id
-                ? `#${CSS.escape(parent.id)}`
-                : 'body';
+            : parent === document.documentElement
+                ? 'html'
+                : parent && parent !== document.body && parent.id
+                    ? `#${CSS.escape(parent.id)}`
+                    : 'body';
 
         // 在所属作用域（主文档或 shadowRoot）中生成唯一稳定选择器
         let localSelector = '';
@@ -636,7 +647,7 @@ export class BallDetector {
         if (!el) return { trapped: false, reason: '' };
         const shadowHost = this.getShadowHost(el);
         const startParent = shadowHost ? shadowHost.parentElement : el.parentElement;
-        if (!startParent || startParent === document.body) {
+        if (!startParent || startParent === document.body || startParent === document.documentElement) {
             return { trapped: false, reason: '' };
         }
         let cur = startParent;
@@ -659,7 +670,9 @@ export class BallDetector {
                     trapped: true,
                     parentLabel: label,
                     parentZ: Number.isNaN(zNum) ? 'auto' : zNum,
-                    isPluginOwnWrapper: !isSharedHostContainer && cur.parentElement === document.body,
+                    isPluginOwnWrapper:
+                        !isSharedHostContainer &&
+                        (cur.parentElement === document.body || cur.parentElement === document.documentElement),
                     reason: `受父容器 ${label} 层叠上下文限制（z-index: ${cs.zIndex}）`,
                 };
             }
@@ -871,14 +884,16 @@ export class BallDetector {
         const reboundIds = this.rebindKnownProfiles();
 
         const rawCandidates = [];
-        const skipTags = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'SVG', 'PATH', 'IFRAME', 'CANVAS', 'VIDEO', 'AUDIO']);
+        const skipTags = new Set(['HEAD', 'SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'SVG', 'PATH', 'IFRAME', 'CANVAS', 'VIDEO', 'AUDIO']);
 
+        // 从 <html>（documentElement）起遍历并剪枝 <head>：同步覆盖挂载在 <html> 下规避 body transform 的悬浮球与 Shadow DOM 宿主
         const walker = document.createTreeWalker(
-            document.body,
+            document.documentElement || document.body,
             NodeFilter.SHOW_ELEMENT,
             {
                 acceptNode: (node) => {
                     if (skipTags.has(node.tagName)) return NodeFilter.FILTER_REJECT;
+                    if (node === document.body) return NodeFilter.FILTER_ACCEPT;
                     if (node.hasAttribute('data-jier-hub-own') || node.hasAttribute('data-jier-ball-id')) {
                         return NodeFilter.FILTER_REJECT;
                     }
@@ -905,13 +920,15 @@ export class BallDetector {
 
         let cur = walker.nextNode();
         while (cur) {
-            if (cur.shadowRoot) {
-                rawCandidates.push(...this.collectShadowCandidates(cur, { relaxed: true, skipSavedLookup: true }));
-            }
-            const cs = window.getComputedStyle(cur);
-            if (cs.position === 'fixed' || cs.position === 'absolute') {
-                if (this.isFloatingBallCandidate(cur, { relaxed: true, skipSavedLookup: true, precheckedStyle: cs })) {
-                    rawCandidates.push(cur);
+            if (cur !== document.body) {
+                if (cur.shadowRoot) {
+                    rawCandidates.push(...this.collectShadowCandidates(cur, { relaxed: true, skipSavedLookup: true }));
+                }
+                const cs = window.getComputedStyle(cur);
+                if (cs.position === 'fixed' || cs.position === 'absolute') {
+                    if (this.isFloatingBallCandidate(cur, { relaxed: true, skipSavedLookup: true, precheckedStyle: cs })) {
+                        rawCandidates.push(cur);
+                    }
                 }
             }
             cur = walker.nextNode();
@@ -1109,6 +1126,7 @@ export class BallDetector {
         if (this.rebindKnownProfiles().length > 0) changed = true;
 
         const scanRoots = [
+            document.documentElement,
             document.body,
             document.getElementById('movingDivs'),
             document.getElementById('sheld'),
@@ -1118,12 +1136,19 @@ export class BallDetector {
         const candidates = new Set();
         for (const root of scanRoots) {
             for (const child of Array.from(root.children)) {
-                if (child.id === 'chat' || child.hasAttribute('data-jier-hub-own')) continue;
+                if (
+                    child.tagName === 'HEAD' ||
+                    child.tagName === 'BODY' ||
+                    child.id === 'chat' ||
+                    child.hasAttribute('data-jier-hub-own')
+                ) {
+                    continue;
+                }
                 if (child.shadowRoot) {
                     this.collectShadowCandidates(child, { relaxed: false }).forEach((el) => candidates.add(el));
                 }
                 candidates.add(child);
-                // 对于非 body 容器只再向下看一层（捕获部分包裹壳内的固定按钮）
+                // 对于非 body 容器（含 <html> 直接挂载的轻量外壳及 #sheld 等）再向下看一层，捕获包裹壳内的固定按钮
                 if (root !== document.body && child.children.length > 0 && child.children.length <= 12) {
                     for (const grand of Array.from(child.children)) {
                         if (grand.shadowRoot) {
@@ -1247,6 +1272,26 @@ export class BallDetector {
         // 仅监听 document.body 的直接子节点，彻底避开聊天流式吐字开销
         this.bodyObserver.observe(document.body, { childList: true, subtree: false });
 
+        // 同步轻量监听 document.documentElement (<html>) 直接子节点，捕获挂载在 <html> 下规避 body transform 的悬浮球与 Shadow DOM 宿主
+        if (document.documentElement) {
+            this.htmlObserver = new MutationObserver((mutations) => {
+                for (const m of mutations) {
+                    for (const n of [...m.addedNodes, ...m.removedNodes]) {
+                        if (
+                            n.nodeType === 1 &&
+                            n.tagName !== 'HEAD' &&
+                            n.tagName !== 'BODY' &&
+                            !n.hasAttribute('data-jier-hub-own')
+                        ) {
+                            scheduleScan();
+                            return;
+                        }
+                    }
+                }
+            });
+            this.htmlObserver.observe(document.documentElement, { childList: true, subtree: false });
+        }
+
         // 同步轻量监听 #sheld 直接子节点（捕获挂载在 #sheld 内的角色卡脚本球）
         const sheldEl = document.getElementById('sheld');
         if (sheldEl) {
@@ -1278,6 +1323,10 @@ export class BallDetector {
     }
 
     stopObserving() {
+        if (this.htmlObserver) {
+            this.htmlObserver.disconnect();
+            this.htmlObserver = null;
+        }
         if (this.bodyObserver) {
             this.bodyObserver.disconnect();
             this.bodyObserver = null;
@@ -1410,13 +1459,13 @@ export class BallDetector {
             let cur = rawEl;
             let best = rawEl;
             let depth = 0;
-            while (cur && cur !== rootBoundary && cur !== document.body && depth < 6) {
+            while (cur && cur !== rootBoundary && cur !== document.body && cur !== document.documentElement && depth < 6) {
                 if (!shadowHost && this.isHardProtected(cur)) break;
                 const cs = window.getComputedStyle(cur);
                 const r = cur.getBoundingClientRect();
                 if ((cs.position === 'fixed' || cs.position === 'absolute') && r.width >= 18 && r.height >= 18 && r.width <= 340 && r.height <= 220) {
                     best = cur;
-                    if (cur.parentElement === rootBoundary) break;
+                    if (cur.parentElement === rootBoundary || cur.parentElement === document.documentElement) break;
                 }
                 cur = cur.parentElement;
                 depth++;

@@ -189,7 +189,7 @@ export class ActionBridge {
         const sharedIds = new Set(['sheld', 'movingDivs', 'form_sheld', 'top-bar', 'chat', 'top-settings-holder']);
         let cur = el.parentElement;
         while (cur && cur !== document.body && cur !== document.documentElement) {
-            if (cur.parentElement === document.body) {
+            if (cur.parentElement === document.body || cur.parentElement === document.documentElement) {
                 if (cur.id && sharedIds.has(cur.id)) return null;
                 return cur;
             }
@@ -239,7 +239,7 @@ export class ActionBridge {
             const item = deviceLayout.items[ballId];
             if (!prof?.advanced?.elevateLayer || item?.placement !== 'desktop') continue;
             if (this.elevatedRecords.has(ballId)) continue;
-            if (!el.parentElement || el.parentElement === document.body) continue;
+            if (!el.parentElement || el.parentElement === document.body || el.parentElement === document.documentElement) continue;
 
             // Shadow DOM 内的球已由 StyleEngine 直接在宿主控 z-index，无需拆出 Shadow DOM
             if (this.detector.getShadowHost(el)) continue;

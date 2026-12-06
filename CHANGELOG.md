@@ -1,5 +1,25 @@
 # 更新日志
 
+## v1.2.1 · 2026-12-06
+
+### 🐛 问题修复
+
+#### 修复挂载在 `<html>` 根节点下的悬浮球识别不到
+
+- 部分插件为规避 `body` 上的 `transform` 影响，会把悬浮球直接挂在 `<html>`（`documentElement`）下；旧版扫描从 `body` 起遍历，这类球一律漏检；
+- 扫描引擎改为从 `documentElement` 起遍历，并对 `<head>` 直接剪枝，同时扩展标签黑名单（加入 `HEAD`），避免误判；
+- 新增对 `<html>` 直接子节点的轻量 `MutationObserver`，这类球动态挂载 / 移除时立即触发重扫，不必等全量刷新。
+
+#### 修复同类挂载位置的悬浮球拾取后层级代理失效
+
+- 收纳 / 拾取时的顶层容器判定同步支持 `documentElement`，把 `parentElement === document.body` 的判断补齐 `document.documentElement` 分支，挂在 `<html>` 下的球不再出现「拾取后点不动」。
+
+### 🔧 其他
+
+- 版本号与缓存参数统一升至 `1.2.1`（`manifest.json`、`index.js`、`ui/panel.js` 及各模块 `?v=1.2.1`）。
+
+---
+
 ## v1.2.0 · 2026-12-06
 
 ### 🐛 问题修复与性能优化

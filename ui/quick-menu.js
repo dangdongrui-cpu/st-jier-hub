@@ -7,7 +7,7 @@
  * 支持「轮盘底盘」开关、多球自动分页与滚轮翻圈、边缘防裁切自动弹移、右键透传原球菜单
  */
 
-import { escapeHtml, formatDisplayTitle, svgIcon, renderBallIconHtml, hydrateAsyncIcons } from './icons.js?v=1.2.0';
+import { escapeHtml, formatDisplayTitle, svgIcon, renderBallIconHtml, hydrateAsyncIcons } from './icons.js?v=1.2.1';
 
 function clamp(val, min, max) {
     return Math.min(max, Math.max(min, val));

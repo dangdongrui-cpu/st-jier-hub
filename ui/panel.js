@@ -7,9 +7,9 @@
  * 4. 全局设置与规则 (settings)：外观与三形态快捷配置、总入口形态、发现策略、规则包与备份分离导入导出、离线与黑名单管理、紧急还原
  */
 
-import { escapeHtml, formatDisplayTitle, svgIcon, renderBallIconHtml, hydrateAsyncIcons } from './icons.js?v=1.2.0';
-import { computeLauncherZIndex } from './launcher.js?v=1.2.0';
-import { SELF_LAUNCHER_ID } from '../core/storage.js?v=1.2.0';
+import { escapeHtml, formatDisplayTitle, svgIcon, renderBallIconHtml, hydrateAsyncIcons } from './icons.js?v=1.2.1';
+import { computeLauncherZIndex } from './launcher.js?v=1.2.1';
+import { SELF_LAUNCHER_ID } from '../core/storage.js?v=1.2.1';
 
 const BANDS = [
     { key: 'top', label: '最高置顶带', hint: '压过几乎全部页面元素' },
@@ -471,7 +471,7 @@ export class HubPanel {
                 <div class="jier-brand">
                     <img class="jier-brand-icon" src="${this.iconUrl}" alt="" draggable="false" />
                     <div>
-                        <div class="jier-brand-title">吉尔总控中心 <span class="jier-ver-tag">v1.2.0</span></div>
+                        <div class="jier-brand-title">吉尔总控中心 <span class="jier-ver-tag">v1.2.1</span></div>
                         <div class="jier-brand-sub">
                             <span class="jier-chip">${svgIcon(isMobile ? 'phone' : 'monitor', 11)}<span>${isMobile ? '移动端配置' : '桌面端配置'}</span></span>
                             <span class="jier-chip">${escapeHtml(this.host.getHostName())}</span>
