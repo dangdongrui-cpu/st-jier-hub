@@ -7,9 +7,9 @@
  * 4. 全局设置与规则 (settings)：外观与三形态快捷配置、总入口形态、发现策略、规则包与备份分离导入导出、离线与黑名单管理、紧急还原
  */
 
-import { escapeHtml, formatDisplayTitle, svgIcon, renderBallIconHtml, hydrateAsyncIcons } from './icons.js?v=1.1.0';
-import { computeLauncherZIndex } from './launcher.js?v=1.1.0';
-import { SELF_LAUNCHER_ID } from '../core/storage.js?v=1.1.0';
+import { escapeHtml, formatDisplayTitle, svgIcon, renderBallIconHtml, hydrateAsyncIcons } from './icons.js?v=1.2.0';
+import { computeLauncherZIndex } from './launcher.js?v=1.2.0';
+import { SELF_LAUNCHER_ID } from '../core/storage.js?v=1.2.0';
 
 const BANDS = [
     { key: 'top', label: '最高置顶带', hint: '压过几乎全部页面元素' },
@@ -54,6 +54,10 @@ export class HubPanel {
         this.modal = null;
         this._dragBallId = null;
         this._escHandler = null;
+        this._viewportSyncHandler = null;
+        this._openedAt = 0;
+        this._recenterTimer = null;
+        this._panelMetrics = { vw: window.innerWidth || 375, vh: window.innerHeight || 667, offLeft: 0, offTop: 0 };
     }
 
     mount() {
@@ -76,7 +80,23 @@ export class HubPanel {
         this.host.applyTauriSurface(modal, 'FreeWindow');
 
         backdrop.addEventListener('click', (e) => {
-            if (e.target === backdrop) this.close();
+            if (e.target !== backdrop) return;
+            // 防移动端打开瞬间鬼影点击穿透点到遮罩立刻关闭
+            if (e.isTrusted && Date.now() - (this._openedAt || 0) < 220) return;
+            this.close();
+        });
+
+        // 顶部专门拖动手柄事件委托（避免 render 重写 innerHTML 时重复绑定）
+        modal.addEventListener('pointerdown', (e) => {
+            const dragBar = e.target?.closest?.('.jier-panel-dragbar');
+            if (!dragBar) return;
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            this._startPanelDrag(e);
+        });
+        modal.addEventListener('dblclick', (e) => {
+            if (e.target?.closest?.('.jier-panel-dragbar')) {
+                this.recenter({ openIfClosed: false });
+            }
         });
 
         this._escHandler = (e) => {
@@ -91,9 +111,246 @@ export class HubPanel {
         };
         document.addEventListener('keydown', this._escHandler);
 
+        this._viewportSyncHandler = () => {
+            if (!this.isOpen) return;
+            this._syncBackdropViewport();
+            this._applyPanelPosition({ animate: false });
+        };
+        window.addEventListener('resize', this._viewportSyncHandler);
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', this._viewportSyncHandler);
+            window.visualViewport.addEventListener('scroll', this._viewportSyncHandler);
+        }
+
         this.backdrop = backdrop;
         this.modal = modal;
         this.syncTheme();
+    }
+
+    /**
+     * 精确将遮罩对齐到真实可视视口（彻底抵消标准 SillyTavern 手机端 html{transform; height:0} 或老 WebView 引起的顶部坍缩）
+     */
+    _syncBackdropViewport() {
+        if (!this.backdrop || !this.modal) return { vw: 375, vh: 667, offLeft: 0, offTop: 0 };
+        const vv = window.visualViewport;
+        const vw = Math.max(240, Math.round(vv?.width || window.innerWidth || document.documentElement.clientWidth || 375));
+        const vh = Math.max(240, Math.round(vv?.height || window.innerHeight || document.documentElement.clientHeight || 667));
+        const offTop = Math.round(vv?.offsetTop || 0);
+        const offLeft = Math.round(vv?.offsetLeft || 0);
+
+        this.backdrop.style.setProperty('top', `${offTop}px`, 'important');
+        this.backdrop.style.setProperty('left', `${offLeft}px`, 'important');
+        this.backdrop.style.setProperty('right', 'auto', 'important');
+        this.backdrop.style.setProperty('bottom', 'auto', 'important');
+        this.backdrop.style.setProperty('width', `${vw}px`, 'important');
+        this.backdrop.style.setProperty('height', `${vh}px`, 'important');
+
+        // 实测补偿：若宿主给 html/body 加了 transform 导致 position:fixed 原点偏离视口左上角，直接反向补偿至像素级贴合
+        try {
+            const br = this.backdrop.getBoundingClientRect();
+            const driftTop = br.top - offTop;
+            const driftLeft = br.left - offLeft;
+            if (Math.abs(driftTop) > 1 || Math.abs(driftLeft) > 1) {
+                this.backdrop.style.setProperty('top', `${Math.round(offTop - driftTop)}px`, 'important');
+                this.backdrop.style.setProperty('left', `${Math.round(offLeft - driftLeft)}px`, 'important');
+            }
+        } catch {}
+
+        const isMobile = vw <= (this.storage.state.global.mobileBreakpoint || 768);
+        const panelW = isMobile ? Math.max(240, vw - 12) : Math.min(760, Math.max(300, vw - 24));
+        const panelMaxH = isMobile ? Math.max(240, Math.round(vh * 0.82)) : Math.min(840, Math.max(260, Math.round(vh * 0.86)));
+        this.modal.style.width = `${panelW}px`;
+        this.modal.style.maxHeight = `${panelMaxH}px`;
+
+        this._panelMetrics = { vw, vh, offLeft, offTop, isMobile, panelW, panelMaxH };
+        return this._panelMetrics;
+    }
+
+    /**
+     * 按当前已保存位置或默认位置，将总控台精确摆放在可视视口安全区内
+     */
+    _applyPanelPosition({ animate = false } = {}) {
+        if (!this.isOpen || !this.modal || !this.backdrop) return;
+        const { vw, vh, isMobile } = this._panelMetrics || this._syncBackdropViewport();
+        const pw = Math.round(this.modal.offsetWidth || (isMobile ? vw - 12 : Math.min(760, vw - 24)));
+        const ph = Math.round(this.modal.offsetHeight || Math.round(vh * 0.65));
+
+        const padX = isMobile ? 6 : 12;
+        const padY = 8;
+        const minX = padX;
+        const maxX = Math.max(minX, vw - pw - padX);
+        const minY = padY;
+        const maxY = Math.max(minY, vh - ph - padY);
+
+        const devLayout = this.storage.getDeviceLayout();
+        const saved = devLayout?.panelPos;
+        let left;
+        let top;
+        if (saved && typeof saved.xRatio === 'number' && typeof saved.yRatio === 'number') {
+            left = Math.round(minX + Math.min(1, Math.max(0, saved.xRatio)) * (maxX - minX));
+            top = Math.round(minY + Math.min(1, Math.max(0, saved.yRatio)) * (maxY - minY));
+        } else {
+            // 默认位：桌面端屏幕居中；移动端居中偏下（保证 top >= 8px，绝不飞出屏幕顶部）
+            left = Math.round((vw - pw) / 2);
+            top = isMobile ? maxY : Math.round((vh - ph) / 2);
+        }
+
+        left = Math.min(maxX, Math.max(minX, left));
+        top = Math.min(maxY, Math.max(minY, top));
+
+        if (animate) {
+            this.modal.classList.add('is-recentering');
+            clearTimeout(this._recenterTimer);
+            this._recenterTimer = setTimeout(() => this.modal?.classList.remove('is-recentering'), 280);
+        } else {
+            this.modal.classList.remove('is-recentering');
+        }
+        this.modal.style.left = `${left}px`;
+        this.modal.style.top = `${top}px`;
+    }
+
+    /**
+     * 顶部专门拖动手柄的自由拖拽逻辑（window 全局捕获防甩脱，松手按端型独立记忆位置）
+     */
+    _startPanelDrag(e) {
+        if (!this.modal || !this.backdrop) return;
+        e.preventDefault();
+        const m = this._syncBackdropViewport();
+        const vw = m.vw;
+        const vh = m.vh;
+        const pw = Math.round(this.modal.offsetWidth || m.panelW);
+        const ph = Math.round(this.modal.offsetHeight || Math.round(vh * 0.65));
+        const padX = m.isMobile ? 6 : 12;
+        const padY = 8;
+        const minX = padX;
+        const maxX = Math.max(minX, vw - pw - padX);
+        const minY = padY;
+        const maxY = Math.max(minY, vh - ph - padY);
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const pid = e.pointerId;
+        const startLeft = parseFloat(this.modal.style.left) || Math.round((vw - pw) / 2);
+        const startTop = parseFloat(this.modal.style.top) || Math.round((vh - ph) / 2);
+        let moved = false;
+        let curLeft = startLeft;
+        let curTop = startTop;
+
+        this.modal.classList.remove('is-recentering');
+        this.modal.classList.add('is-dragging');
+        this.backdrop.classList.add('is-dragging-panel');
+
+        const onMove = (me) => {
+            if (me.pointerId !== pid) return;
+            const dx = me.clientX - startX;
+            const dy = me.clientY - startY;
+            if (!moved && Math.hypot(dx, dy) > 3) moved = true;
+            if (!moved) return;
+            me.preventDefault();
+            curLeft = Math.round(Math.min(maxX, Math.max(minX, startLeft + dx)));
+            curTop = Math.round(Math.min(maxY, Math.max(minY, startTop + dy)));
+            this.modal.style.left = `${curLeft}px`;
+            this.modal.style.top = `${curTop}px`;
+        };
+
+        const cleanup = () => {
+            window.removeEventListener('pointermove', onMove, true);
+            window.removeEventListener('pointerup', onUp, true);
+            window.removeEventListener('pointercancel', onUp, true);
+            this.modal?.classList.remove('is-dragging');
+            this.backdrop?.classList.remove('is-dragging-panel');
+        };
+
+        const onUp = (ue) => {
+            if (ue.pointerId !== pid) return;
+            cleanup();
+            if (!moved) return;
+            const xRatio = maxX > minX ? Number(((curLeft - minX) / (maxX - minX)).toFixed(4)) : 0.5;
+            const yRatio = maxY > minY ? Number(((curTop - minY) / (maxY - minY)).toFixed(4)) : 0.5;
+            this.storage.getDeviceLayout().panelPos = { xRatio, yRatio };
+            this.storage.save('panel-moved');
+        };
+
+        window.addEventListener('pointermove', onMove, true);
+        window.addEventListener('pointerup', onUp, true);
+        window.addEventListener('pointercancel', onUp, true);
+    }
+
+    /**
+     * 方案 C 一键归位总控台：
+     * - 水平方向：始终自主水平居中
+     * - 垂直方向：若存在桌面吉尔悬浮入口（浮动母球或贴边条），以当前本悬浮球水平高度为参考校准；若无悬浮球（如仅魔棒模式）则自主屏幕正居中
+     */
+    recenter({ openIfClosed = false, silent = false } = {}) {
+        // 先采样吉尔母球/贴边条的真实屏幕高度（确保在面板遮罩或轮盘切换前拿到准确锚点）
+        const launcher = this.getLauncher?.();
+        const devLayout = this.storage.getDeviceLayout();
+        const launcherMode = devLayout?.launcherMode || 'ball';
+        let anchorRect = null;
+        if (launcherMode !== 'wand' && launcher) {
+            anchorRect = launcher.getAnchorRect();
+        }
+
+        const wasClosed = !this.isOpen;
+        if (wasClosed) {
+            if (!openIfClosed) {
+                // 仅重置记忆位置
+                devLayout.panelPos = null;
+                this.storage.save('panel-recenter');
+                return { opened: false, hasLauncherBall: Boolean(anchorRect) };
+            }
+            this.open();
+        }
+
+        const m = this._syncBackdropViewport();
+        const vw = m.vw;
+        const vh = m.vh;
+        const pw = Math.round(this.modal.offsetWidth || m.panelW);
+        const ph = Math.round(this.modal.offsetHeight || Math.round(vh * 0.65));
+        const padX = m.isMobile ? 6 : 12;
+        const padY = 8;
+        const minX = padX;
+        const maxX = Math.max(minX, vw - pw - padX);
+        const minY = padY;
+        const maxY = Math.max(minY, vh - ph - padY);
+
+        // 水平方向始终自主居中
+        const targetLeft = Math.min(maxX, Math.max(minX, Math.round((vw - pw) / 2)));
+
+        let targetTop;
+        let usedLauncherAnchor = false;
+        if (anchorRect && anchorRect.width > 0 && anchorRect.height > 0) {
+            const backdropTop = this.backdrop.getBoundingClientRect().top;
+            const anchorCenterY = anchorRect.top + anchorRect.height / 2 - backdropTop;
+            targetTop = Math.min(maxY, Math.max(minY, Math.round(anchorCenterY - ph / 2)));
+            usedLauncherAnchor = true;
+        } else {
+            // 无桌面悬浮球（如仅魔棒模式）：垂直方向也自主屏幕居中
+            targetTop = Math.min(maxY, Math.max(minY, Math.round((vh - ph) / 2)));
+        }
+
+        const xRatio = maxX > minX ? Number(((targetLeft - minX) / (maxX - minX)).toFixed(4)) : 0.5;
+        const yRatio = maxY > minY ? Number(((targetTop - minY) / (maxY - minY)).toFixed(4)) : 0.5;
+        devLayout.panelPos = { xRatio, yRatio };
+        this.storage.save('panel-recenter');
+
+        if (!wasClosed) {
+            this.modal.classList.add('is-recentering');
+            clearTimeout(this._recenterTimer);
+            this._recenterTimer = setTimeout(() => this.modal?.classList.remove('is-recentering'), 280);
+        }
+        this.modal.style.left = `${targetLeft}px`;
+        this.modal.style.top = `${targetTop}px`;
+
+        if (!silent) {
+            this.host.notify(
+                usedLauncherAnchor
+                    ? '总控台已按吉尔悬浮球高度水平居中归位'
+                    : '当前无桌面悬浮球，总控台已屏幕居中归位',
+                'info',
+            );
+        }
+        return { opened: true, usedLauncherAnchor, left: targetLeft, top: targetTop };
     }
 
     syncTheme() {
@@ -114,7 +371,9 @@ export class HubPanel {
         if (tab) this.activeTab = tab;
         this.editingBallId = editBallId;
         this.isOpen = true;
-        this.backdrop.style.display = 'flex';
+        this._openedAt = Date.now();
+        this.backdrop.style.display = 'block';
+        this._syncBackdropViewport();
         this.detector.scanNow();
         this.render();
     }
@@ -205,11 +464,14 @@ export class HubPanel {
         }
 
         this.modal.innerHTML = `
+            <div class="jier-panel-dragbar" id="jier-panel-dragbar" title="按住此处拖动总控台窗口（双击一键归位）">
+                <span class="jier-panel-dragpill"></span>
+            </div>
             <header class="jier-header">
                 <div class="jier-brand">
                     <img class="jier-brand-icon" src="${this.iconUrl}" alt="" draggable="false" />
                     <div>
-                        <div class="jier-brand-title">吉尔总控中心 <span class="jier-ver-tag">v1.1.0</span></div>
+                        <div class="jier-brand-title">吉尔总控中心 <span class="jier-ver-tag">v1.2.0</span></div>
                         <div class="jier-brand-sub">
                             <span class="jier-chip">${svgIcon(isMobile ? 'phone' : 'monitor', 11)}<span>${isMobile ? '移动端配置' : '桌面端配置'}</span></span>
                             <span class="jier-chip">${escapeHtml(this.host.getHostName())}</span>
@@ -217,7 +479,10 @@ export class HubPanel {
                         </div>
                     </div>
                 </div>
-                <button type="button" class="jier-icon-btn jier-close-btn" data-action="close" title="关闭 (ESC)">${svgIcon('close', 16)}</button>
+                <div class="jier-header-actions">
+                    <button type="button" class="jier-icon-btn" data-action="recenter-panel" title="一键归位（水平居中，垂直对齐吉尔母球高度；无母球时屏幕居中）">${svgIcon('recenter', 15)}</button>
+                    <button type="button" class="jier-icon-btn jier-close-btn" data-action="close" title="关闭 (ESC)">${svgIcon('close', 16)}</button>
+                </div>
             </header>
 
             <div class="jier-quickbar ${isMobile ? 'is-mobile-grid' : ''}">
@@ -258,6 +523,8 @@ export class HubPanel {
         hydrateAsyncIcons(this.modal, this.storage);
         this._mountReparentSlots(entries);
         this._bindPanelEvents();
+        this._syncBackdropViewport();
+        this._applyPanelPosition({ animate: false });
     }
 
     /**
@@ -1113,6 +1380,9 @@ export class HubPanel {
             switch (action) {
                 case 'close':
                     this.close();
+                    break;
+                case 'recenter-panel':
+                    this.recenter({ openIfClosed: false });
                     break;
                 case 'pick-all': {
                     const res = this.detector.deepScanAndPickAll();
@@ -2004,9 +2274,18 @@ export class HubPanel {
 
     destroy() {
         this.close();
+        clearTimeout(this._recenterTimer);
         if (this._escHandler) {
             document.removeEventListener('keydown', this._escHandler);
             this._escHandler = null;
+        }
+        if (this._viewportSyncHandler) {
+            window.removeEventListener('resize', this._viewportSyncHandler);
+            if (window.visualViewport) {
+                window.visualViewport.removeEventListener('resize', this._viewportSyncHandler);
+                window.visualViewport.removeEventListener('scroll', this._viewportSyncHandler);
+            }
+            this._viewportSyncHandler = null;
         }
         if (this.backdrop) {
             this.backdrop.remove();

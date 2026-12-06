@@ -7,7 +7,7 @@
  * 支持「轮盘底盘」开关、多球自动分页与滚轮翻圈、边缘防裁切自动弹移、右键透传原球菜单
  */
 
-import { escapeHtml, formatDisplayTitle, svgIcon, renderBallIconHtml, hydrateAsyncIcons } from './icons.js?v=1.1.0';
+import { escapeHtml, formatDisplayTitle, svgIcon, renderBallIconHtml, hydrateAsyncIcons } from './icons.js?v=1.2.0';
 
 function clamp(val, min, max) {
     return Math.min(max, Math.max(min, val));
@@ -30,6 +30,7 @@ export class HubQuickMenu {
         autoArranger,
         getAnchorRect,
         onOpenConsole,
+        onRecenterConsole,
         onDockAll,
         onReleaseAll,
         onFullRefresh,
@@ -42,6 +43,7 @@ export class HubQuickMenu {
         this.autoArranger = autoArranger;
         this.getAnchorRect = getAnchorRect;
         this.onOpenConsole = onOpenConsole;
+        this.onRecenterConsole = onRecenterConsole;
         this.onDockAll = onDockAll;
         this.onReleaseAll = onReleaseAll;
         this.onFullRefresh = onFullRefresh;
@@ -49,6 +51,7 @@ export class HubQuickMenu {
 
         this.isOpen = false;
         this.page = 0;
+        this._hudFlashTimer = null;
 
         this.root = null;
         this.wheelEl = null;
@@ -150,9 +153,34 @@ export class HubQuickMenu {
         return next;
     }
 
+    _syncRootViewport() {
+        if (!this.root) return;
+        const vv = window.visualViewport;
+        const vw = Math.max(240, Math.round(vv?.width || window.innerWidth || 375));
+        const vh = Math.max(240, Math.round(vv?.height || window.innerHeight || 667));
+        const offTop = Math.round(vv?.offsetTop || 0);
+        const offLeft = Math.round(vv?.offsetLeft || 0);
+        this.root.style.setProperty('top', `${offTop}px`, 'important');
+        this.root.style.setProperty('left', `${offLeft}px`, 'important');
+        this.root.style.setProperty('right', 'auto', 'important');
+        this.root.style.setProperty('bottom', 'auto', 'important');
+        this.root.style.setProperty('width', `${vw}px`, 'important');
+        this.root.style.setProperty('height', `${vh}px`, 'important');
+        try {
+            const br = this.root.getBoundingClientRect();
+            const dTop = br.top - offTop;
+            const dLeft = br.left - offLeft;
+            if (Math.abs(dTop) > 1 || Math.abs(dLeft) > 1) {
+                this.root.style.setProperty('top', `${Math.round(offTop - dTop)}px`, 'important');
+                this.root.style.setProperty('left', `${Math.round(offLeft - dLeft)}px`, 'important');
+            }
+        } catch {}
+    }
+
     open() {
         this.mount();
         this.syncTheme();
+        this._syncRootViewport();
         this.page = 0;
         this.isOpen = true;
         this._openedAt = Date.now();
@@ -245,11 +273,23 @@ export class HubQuickMenu {
 
     _showHud(text) {
         if (!this.hudEl) return;
+        clearTimeout(this._hudFlashTimer);
         this.hudEl.textContent = text;
         this.hudEl.classList.add('is-show');
     }
 
+    _flashHud(text, durationMs = 2000) {
+        if (!this.hudEl) return;
+        clearTimeout(this._hudFlashTimer);
+        this.hudEl.textContent = text;
+        this.hudEl.classList.add('is-show');
+        this._hudFlashTimer = setTimeout(() => {
+            this.hudEl?.classList.remove('is-show');
+        }, durationMs);
+    }
+
     _hideHud() {
+        clearTimeout(this._hudFlashTimer);
         this.hudEl?.classList.remove('is-show');
     }
 
@@ -348,15 +388,30 @@ export class HubQuickMenu {
                 run: () => {
                     const res = this.detector.deepScanAndPickAll();
                     this.onFullRefresh?.();
+                    const hudMsg =
+                        res.newlyFound > 0
+                            ? `新拾取 ${res.newlyFound} 个 · 共 ${res.totalOnline} 个`
+                            : `已扫描 · 当前共 ${res.totalOnline} 个`;
                     if (res.newlyFound > 0) {
                         this.host.notify(`深度扫描完成：新拾取 ${res.newlyFound} 个悬浮球（共 ${res.totalOnline} 个）`, 'success');
                     } else {
                         this.host.notify(`未发现新的遗漏悬浮球（当前已纳管 ${res.totalOnline} 个）`, 'info');
                     }
                     this.render();
+                    this._flashHud(hudMsg, 2000);
                 },
             },
             smartDock: this._getSmartDockTool(),
+            recenterPanel: {
+                id: 'recenterPanel',
+                icon: 'recenter',
+                shortLabel: '归位',
+                label: '一键归位并打开总控台',
+                run: () => {
+                    this.close();
+                    this.onRecenterConsole?.();
+                },
+            },
             pickOne: {
                 id: 'pickOne',
                 icon: 'target',
@@ -465,14 +520,15 @@ export class HubQuickMenu {
 
         let smallRadius = 52;
         if (mode === 'small-wheel') {
-            // 小轮盘：单环融合 [拾取, 收纳] + 悬浮窗，超紧贴花瓣环绕
+            // 小轮盘：单环融合 [拾取, 收纳, 归位] + 悬浮窗，超紧贴花瓣环绕
             const ringItems = [
                 { kind: 'tool', tool: tools.pickAll },
                 { kind: 'tool', tool: tools.smartDock },
+                { kind: 'tool', tool: tools.recenterPanel },
                 ...slice.map((entry) => ({ kind: 'ball', entry })),
             ];
             const n = ringItems.length;
-            smallRadius = n <= 5 ? 45 : n === 6 ? 47 : n === 7 ? 51 : 55;
+            smallRadius = n <= 5 ? 46 : n === 6 ? 49 : n === 7 ? 53 : n === 8 ? 57 : 61;
 
             this.wheelEl.dataset.wheelKind = 'small';
             this.coreEl.style.width = '40px';
@@ -498,8 +554,8 @@ export class HubQuickMenu {
             this.pagerEl.style.top = `${smallRadius + 24}px`;
 
             const step = (Math.PI * 2) / n;
-            // 让拾取 & 收纳对称落在正上方 11 点与 1 点钟方向
-            const startAngle = -Math.PI / 2 - step / 2;
+            // 让 3 个工具对称拱卫在正上方（10:30 / 12:00 / 1:30）
+            const startAngle = -Math.PI / 2 - step;
 
             ringItems.forEach((item, i) => {
                 const ang = startAngle + i * step;
@@ -512,6 +568,7 @@ export class HubQuickMenu {
                         size: 33,
                         delay: i * 16,
                         isTool: true,
+                        toolId: item.tool.id,
                         html: svgIcon(item.tool.icon, 15),
                         hudText: item.tool.label,
                         onClick: () => item.tool.run(),
@@ -552,8 +609,8 @@ export class HubQuickMenu {
 
             const isMobile = this.storage.currentDevice === 'mobile';
             const innerTools = isMobile
-                ? [tools.pickAll, tools.smartDock, tools.arrange]
-                : [tools.pickAll, tools.smartDock, tools.pickOne, tools.arrange];
+                ? [tools.pickAll, tools.smartDock, tools.arrange, tools.recenterPanel]
+                : [tools.pickAll, tools.smartDock, tools.pickOne, tools.arrange, tools.recenterPanel];
             innerTools.forEach((tool, i) => {
                 const ang = -Math.PI / 2 + (i * Math.PI * 2) / innerTools.length;
                 this._appendWheelNode({
@@ -562,6 +619,7 @@ export class HubQuickMenu {
                     size: 34,
                     delay: i * 18,
                     isTool: true,
+                    toolId: tool.id,
                     html: svgIcon(tool.icon, 15),
                     hudText: tool.label,
                     onClick: () => tool.run(),
@@ -625,11 +683,12 @@ export class HubQuickMenu {
         });
     }
 
-    _appendWheelNode({ tx, ty, size, delay, isTool, html, hudText, ballId = null, onClick }) {
+    _appendWheelNode({ tx, ty, size, delay, isTool, html, hudText, ballId = null, toolId = null, onClick }) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `jier-wheel-node ${isTool ? 'is-tool' : 'is-ball'}`;
         if (ballId) btn.setAttribute('data-ball-id', ballId);
+        if (toolId) btn.setAttribute('data-qtool', toolId);
         btn.style.width = `${size}px`;
         btn.style.height = `${size}px`;
         btn.style.marginLeft = `${-size / 2}px`;
@@ -696,7 +755,7 @@ export class HubQuickMenu {
                 </div>
             </div>
             ${bodyHtml}
-            <div class="jier-table-foot ${isMobile ? 'is-mobile-3' : ''}">
+            <div class="jier-table-foot">
                 <button type="button" class="jier-table-tool" data-qtool="pickAll" title="${escapeHtml(tools.pickAll.label)}">${svgIcon('pickAll', 13)}<span>拾取</span></button>
                 <button type="button" class="jier-table-tool" data-qtool="smartDock" title="${escapeHtml(tools.smartDock.label)}">${svgIcon(tools.smartDock.icon, 13)}<span>${escapeHtml(tools.smartDock.shortLabel)}</span></button>
                 ${
@@ -705,6 +764,7 @@ export class HubQuickMenu {
                         : `<button type="button" class="jier-table-tool" data-qtool="pickOne" title="${escapeHtml(tools.pickOne.label)}">${svgIcon('target', 13)}<span>点选</span></button>`
                 }
                 <button type="button" class="jier-table-tool" data-qtool="arrange" title="${escapeHtml(tools.arrange.label)}">${svgIcon('arrange', 13)}<span>理球</span></button>
+                <button type="button" class="jier-table-tool" data-qtool="recenterPanel" title="${escapeHtml(tools.recenterPanel.label)}">${svgIcon('recenter', 13)}<span>归位</span></button>
             </div>
         `;
 

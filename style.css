@@ -1,5 +1,5 @@
 /* ==========================================================================
-   吉尔总控中心 (ST-JierHub) v1.1.0 隔离样式表
+   吉尔总控中心 (ST-JierHub) v1.2.0 隔离样式表
    所有选择器均带 #jier- / .jier- 专属前缀，四套皮肤作用域仅限插件容器，绝不污染酒馆宿主样式
    ========================================================================== */
 
@@ -378,7 +378,13 @@
 /* ---------- 1.5 三形态轻量快捷层（小轮盘 / 大轮盘 / 表格式，全程无全屏黑遮罩） ---------- */
 .jier-quick-root {
     position: fixed !important;
-    inset: 0 !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
     z-index: 2147483610 !important;
     pointer-events: none !important;
     user-select: none;
@@ -820,15 +826,11 @@
 
 .jier-table-foot {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
     gap: 4px;
     padding-top: 8px;
     margin-top: 8px;
     border-top: 1px solid var(--jier-border-soft);
-}
-
-.jier-table-foot.is-mobile-3 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .jier-table-tool {
@@ -868,24 +870,41 @@
     transition: outline 0.3s ease, box-shadow 0.3s ease;
 }
 
-/* ---------- 2. 主控制台弹窗 ---------- */
+/* ---------- 2. 主控制台弹窗（显式视口尺寸 + 精确像素定位，彻底免疫 html transform / height:0 手机端塌陷） ---------- */
 .jier-backdrop {
     position: fixed !important;
-    inset: 0 !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
     z-index: 2147483647 !important;
     background: rgba(8, 9, 13, 0.5);
     backdrop-filter: blur(5px);
     -webkit-backdrop-filter: blur(5px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
+    display: block;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
     box-sizing: border-box;
+    transition: background 0.18s ease, backdrop-filter 0.18s ease;
+}
+
+.jier-backdrop.is-dragging-panel {
+    background: rgba(8, 9, 13, 0.16);
+    backdrop-filter: blur(1px);
+    -webkit-backdrop-filter: blur(1px);
 }
 
 .jier-panel {
-    width: min(760px, 96vw);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: min(760px, calc(100vw - 16px));
     max-height: min(86vh, 840px);
+    max-height: min(86dvh, 840px);
     display: flex;
     flex-direction: column;
     background: var(--jier-bg);
@@ -897,6 +916,57 @@
     box-shadow: var(--jier-shadow);
     overflow: hidden;
     box-sizing: border-box;
+    margin: 0;
+}
+
+.jier-panel.is-recentering {
+    transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), top 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.jier-panel.is-dragging {
+    transition: none !important;
+    user-select: none;
+}
+
+/* 总控台最顶部专门拖动手柄条 */
+.jier-panel-dragbar {
+    flex: 0 0 auto;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--jier-bar-bg);
+    border-bottom: 1px solid var(--jier-border-soft);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.jier-panel-dragbar:hover .jier-panel-dragpill,
+.jier-panel.is-dragging .jier-panel-dragpill {
+    background: var(--jier-accent);
+    width: 58px;
+}
+
+.jier-panel.is-dragging .jier-panel-dragbar {
+    cursor: grabbing;
+}
+
+.jier-panel-dragpill {
+    width: 44px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--jier-border);
+    transition: width 0.18s ease, background 0.18s ease;
+    pointer-events: none;
+}
+
+.jier-header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
 }
 
 .jier-panel * {
@@ -1985,8 +2055,41 @@
 .jier-ext-fallback {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 9px;
     padding: 6px 2px;
+}
+
+.jier-ext-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(255, 255, 255, 0.12);
+}
+
+.jier-ext-label {
+    font-size: 12px;
+    opacity: 0.82;
+}
+
+.jier-ext-seg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.jier-ext-seg .menu_button {
+    flex: 1 1 0;
+    min-width: 72px;
+    justify-content: center;
+    font-size: 12px;
+}
+
+.jier-ext-seg .menu_button.is-active {
+    border-color: #f3c46b !important;
+    box-shadow: 0 0 0 1px rgba(243, 196, 107, 0.55) inset;
+    color: #f3c46b !important;
+    font-weight: 700;
 }
 
 /* 吉尔母球自身管理条目与图标预览 */
@@ -2074,20 +2177,19 @@
     transition: box-shadow 0.25s ease;
 }
 
-/* ---------- 8. 移动端底部抽屉响应式适配 ---------- */
+/* ---------- 8. 移动端响应式适配 ---------- */
 @media (max-width: 768px) {
-    .jier-backdrop {
-        align-items: flex-end;
-        padding: 0;
-    }
     .jier-panel {
-        width: 100vw;
-        max-height: 86vh;
-        border-radius: 18px 18px 0 0;
-        border-bottom: none;
+        width: calc(100vw - 12px);
+        max-height: 82vh;
+        max-height: 82dvh;
+        border-radius: 16px;
+    }
+    .jier-panel-dragbar {
+        height: 26px;
     }
     .jier-header {
-        padding: 12px 12px 10px;
+        padding: 10px 12px 9px;
     }
     .jier-quickbar {
         display: grid;

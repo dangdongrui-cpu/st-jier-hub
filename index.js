@@ -1,17 +1,17 @@
 /**
- * 吉尔总控中心 (ST-JierHub) v1.1.0 主入口
+ * 吉尔总控中心 (ST-JierHub) v1.2.0 主入口
  * 零闪屏早启动 -> 宿主就绪 -> 三层存储载入 -> 核心探测/样式/代理/排布引擎协同 -> 纯鸟入口、三形态快捷层与完整控制台挂载
  */
 
-import { HostAdapter } from './core/host-adapter.js?v=1.1.0';
-import { StorageManager } from './core/storage.js?v=1.1.0';
-import { BallDetector } from './core/detector.js?v=1.1.0';
-import { StyleEngine } from './core/style-engine.js?v=1.1.0';
-import { ActionBridge } from './core/action-bridge.js?v=1.1.0';
-import { AutoArranger } from './core/auto-arrange.js?v=1.1.0';
-import { HubLauncher } from './ui/launcher.js?v=1.1.0';
-import { HubQuickMenu, QUICK_MODE_ORDER } from './ui/quick-menu.js?v=1.1.0';
-import { HubPanel } from './ui/panel.js?v=1.1.0';
+import { HostAdapter } from './core/host-adapter.js?v=1.2.0';
+import { StorageManager } from './core/storage.js?v=1.2.0';
+import { BallDetector } from './core/detector.js?v=1.2.0';
+import { StyleEngine } from './core/style-engine.js?v=1.2.0';
+import { ActionBridge } from './core/action-bridge.js?v=1.2.0';
+import { AutoArranger } from './core/auto-arrange.js?v=1.2.0';
+import { HubLauncher } from './ui/launcher.js?v=1.2.0';
+import { HubQuickMenu, QUICK_MODE_ORDER } from './ui/quick-menu.js?v=1.2.0';
+import { HubPanel } from './ui/panel.js?v=1.2.0';
 
 // =========================================================================
 // 第 0 毫秒零闪屏预注入：在等待异步上下文与其他插件加载前，立即埋伏静态 CSS 规则
@@ -52,6 +52,24 @@ async function bootstrapJierHub() {
     let quickMenu = null;
     let panel = null;
 
+    let extDrawerBodyEl = null;
+
+    /**
+     * 同步酒馆顶部「扩展设置」折叠栏内桌面入口形态与快捷形态的高亮状态
+     */
+    const syncExtDrawerUi = () => {
+        if (!extDrawerBodyEl || !extDrawerBodyEl.isConnected) return;
+        const devLayout = storage.getDeviceLayout();
+        const curLauncherMode = devLayout.launcherMode || 'ball';
+        const curQuickMode = storage.state.global.quickMode || 'small-wheel';
+        extDrawerBodyEl.querySelectorAll('[data-ext-launcher-mode]').forEach((btn) => {
+            btn.classList.toggle('is-active', btn.getAttribute('data-ext-launcher-mode') === curLauncherMode);
+        });
+        extDrawerBodyEl.querySelectorAll('[data-ext-quick-mode]').forEach((btn) => {
+            btn.classList.toggle('is-active', btn.getAttribute('data-ext-quick-mode') === curQuickMode);
+        });
+    };
+
     /**
      * 全链路刷新：同步提权 -> 编译应用样式 -> 同步母球外观/皮肤 -> 若快捷层或面板打开则同步视图
      */
@@ -62,6 +80,7 @@ async function bootstrapJierHub() {
         quickMenu?.syncTheme();
         if (quickMenu?.isOpen) quickMenu.render();
         panel?.syncTheme();
+        syncExtDrawerUi();
     };
 
     /**
@@ -79,6 +98,7 @@ async function bootstrapJierHub() {
         devLayout.launcherIdleShrink = false;
         devLayout.launcherDockMode = 'native';
         devLayout.launcherEdgeTuck = false;
+        devLayout.panelPos = null;
         devLayout.launcherPos = { side: 'right', topPercent: 72, xPercent: null, x: null, y: null };
         for (const item of Object.values(devLayout.items)) {
             if (!item) continue;
@@ -118,6 +138,7 @@ async function bootstrapJierHub() {
         autoArranger,
         getAnchorRect: () => launcher?.getAnchorRect() || null,
         onOpenConsole: (tab) => panel.open(tab),
+        onRecenterConsole: () => panel.recenter({ openIfClosed: true }),
         onDockAll: () => panel.dockAllOnline(),
         onReleaseAll: () => panel.releaseAllToDesktop(),
         onFullRefresh: refreshAll,
@@ -146,18 +167,39 @@ async function bootstrapJierHub() {
     });
 
     host.mountExtensionsDrawerEntry((bodyEl) => {
+        extDrawerBodyEl = bodyEl;
         bodyEl.innerHTML = `
             <div class="jier-ext-fallback">
-                <div class="jier-muted">如果桌面小鸡已切换为“仅魔棒模式”或意外丢失，可随时在此打开总控台或紧急还原。</div>
+                <div class="jier-muted">如果桌面小鸡已切换为“仅魔棒模式”或意外丢失，可随时在此打开/归位总控台、切换形态或紧急还原。</div>
                 <div class="jier-btn-wrap">
                     <button type="button" class="menu_button" id="jier-ext-open-btn">打开吉尔总控中心</button>
+                    <button type="button" class="menu_button" id="jier-ext-recenter-btn">一键归位总控台</button>
                     <button type="button" class="menu_button" id="jier-ext-pickall-btn">一键拾取全部悬浮球</button>
                     <button type="button" class="menu_button" id="jier-ext-dock-btn">一键收纳全部悬浮球</button>
                     <button type="button" class="menu_button" id="jier-ext-reset-btn">紧急还原全部悬浮球</button>
                 </div>
+                <div class="jier-ext-group">
+                    <div class="jier-ext-label">切换桌面总入口形态</div>
+                    <div class="jier-ext-seg">
+                        <button type="button" class="menu_button" data-ext-launcher-mode="ball">浮动母球</button>
+                        <button type="button" class="menu_button" data-ext-launcher-mode="edge">贴边条</button>
+                        <button type="button" class="menu_button" data-ext-launcher-mode="wand">仅魔棒</button>
+                    </div>
+                </div>
+                <div class="jier-ext-group">
+                    <div class="jier-ext-label">切换快捷形态</div>
+                    <div class="jier-ext-seg">
+                        <button type="button" class="menu_button" data-ext-quick-mode="small-wheel">小轮盘</button>
+                        <button type="button" class="menu_button" data-ext-quick-mode="big-wheel">大轮盘</button>
+                        <button type="button" class="menu_button" data-ext-quick-mode="table">表格式</button>
+                    </div>
+                </div>
             </div>
         `;
         bodyEl.querySelector('#jier-ext-open-btn')?.addEventListener('click', () => panel.open());
+        bodyEl.querySelector('#jier-ext-recenter-btn')?.addEventListener('click', () => {
+            panel.recenter({ openIfClosed: true });
+        });
         bodyEl.querySelector('#jier-ext-pickall-btn')?.addEventListener('click', () => {
             const res = detector.deepScanAndPickAll();
             refreshAll();
@@ -165,10 +207,39 @@ async function bootstrapJierHub() {
         });
         bodyEl.querySelector('#jier-ext-dock-btn')?.addEventListener('click', () => panel.dockAllOnline());
         bodyEl.querySelector('#jier-ext-reset-btn')?.addEventListener('click', () => emergencyReset());
+        bodyEl.querySelectorAll('[data-ext-launcher-mode]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const mode = btn.getAttribute('data-ext-launcher-mode');
+                if (!['ball', 'edge', 'wand'].includes(mode)) return;
+                storage.getDeviceLayout().launcherMode = mode;
+                storage.save('ext-launcher-mode');
+                refreshAll();
+                if (panel.isOpen) panel.render();
+                const labelMap = { ball: '浮动母球', edge: '贴边条', wand: '仅魔棒' };
+                host.notify(`桌面总入口已切换为「${labelMap[mode]}」`, 'info');
+            });
+        });
+        bodyEl.querySelectorAll('[data-ext-quick-mode]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const mode = btn.getAttribute('data-ext-quick-mode');
+                if (!QUICK_MODE_ORDER.includes(mode)) return;
+                storage.state.global.quickMode = mode;
+                storage.save('ext-quick-mode');
+                refreshAll();
+                if (panel.isOpen) panel.render();
+                const labelMap = { 'small-wheel': '小轮盘', 'big-wheel': '大轮盘', table: '表格式' };
+                host.notify(`快捷形态已切换为「${labelMap[mode]}」`, 'info');
+            });
+        });
+        syncExtDrawerUi();
     });
 
     // 注册斜杠命令 /jierhub
     host.registerSlashCommand((sub) => {
+        if (sub === 'recenter') {
+            panel.recenter({ openIfClosed: true });
+            return '吉尔总控中心：已一键归位并打开总控台。';
+        }
         if (sub === 'reset') {
             emergencyReset();
             return '吉尔总控中心：已紧急还原全部悬浮球。';
@@ -274,7 +345,7 @@ async function bootstrapJierHub() {
 
     // 暴露全局调试与未来开放注册协议预留口
     window.STJierHub = {
-        version: '1.1.0',
+        version: '1.2.0',
         source: window.__ST_JIER_HUB_SOURCE__,
         host,
         storage,
@@ -286,6 +357,7 @@ async function bootstrapJierHub() {
         quickMenu,
         panel,
         open: (tab) => panel.open(tab),
+        recenterPanel: (opts) => panel.recenter({ openIfClosed: true, ...(opts || {}) }),
         close: () => {
             quickMenu.close();
             panel.close();
@@ -339,7 +411,7 @@ async function bootstrapJierHub() {
         },
     };
 
-    console.info(`[吉尔总控中心] v1.1.0 启动完成 | 宿主: ${host.getHostName()} | 端型: ${storage.currentDevice}`);
+    console.info(`[吉尔总控中心] v1.2.0 启动完成 | 宿主: ${host.getHostName()} | 端型: ${storage.currentDevice}`);
 }
 
 bootstrapJierHub().catch((err) => {

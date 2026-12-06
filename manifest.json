@@ -3,10 +3,10 @@
   "loading_order": 5,
   "requires": [],
   "optional": [],
-  "js": "index.js?v=1.1.0",
-  "css": "style.css?v=1.1.0",
+  "js": "index.js?v=1.2.0",
+  "css": "style.css?v=1.2.0",
   "author": "ST-JierHub",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "homePage": "https://github.com/dangdongrui-cpu/st-jier-hub",
   "description": "酒馆悬浮球全局控制台：支持纯鸟无框小鸡贴纸、小轮盘/大轮盘/表格式三形态快捷切换、四套精调皮肤、PS式图层层级带、独立无损缩放、透明贴纸换图与 open Shadow DOM 穿透，原生兼容标准 SillyTavern 与 TauriTavern。",
   "auto_update": false

@@ -81,6 +81,57 @@ export class BallDetector {
         this.listeners = new Set();
         this.pickerActive = false;
         this._pickerCleanup = null;
+
+        // 预编译合并选择器，避免深度扫描时对每个 DOM 节点循环执行数十次 el.matches()
+        this._hardProtectedJoined = this._compileJoinedSelector(this.builtinRules.hardProtectedSelectors);
+        this._ignoreJoined = this._compileJoinedSelector(this.builtinRules.ignoreSelectors);
+        this._protectedSubtreeJoined = this._compileJoinedSelector(PROTECTED_SUBTREE_SELECTORS);
+    }
+
+    _compileJoinedSelector(list = []) {
+        const valid = [];
+        for (const sel of list || []) {
+            if (!sel || typeof sel !== 'string') continue;
+            try {
+                document.documentElement.matches(sel);
+                valid.push(sel);
+            } catch {
+                // 跳过非法选择器，确保单条错误不会拖垮整组预编译
+            }
+        }
+        return valid.join(', ');
+    }
+
+    _matchesJoined(el, joined, fallbackList) {
+        if (joined) {
+            try {
+                return el.matches(joined);
+            } catch {
+                // 回退逐条
+            }
+        }
+        for (const sel of fallbackList || []) {
+            try {
+                if (el.matches(sel)) return true;
+            } catch {}
+        }
+        return false;
+    }
+
+    _closestJoined(el, joined, fallbackList) {
+        if (joined) {
+            try {
+                return Boolean(el.closest(joined));
+            } catch {
+                // 回退逐条
+            }
+        }
+        for (const sel of fallbackList || []) {
+            try {
+                if (el.matches(sel) || el.closest(sel)) return true;
+            } catch {}
+        }
+        return false;
     }
 
     onChange(fn) {
@@ -116,14 +167,7 @@ export class BallDetector {
         if (el.hasAttribute('data-jier-hub-own') || el.closest('[data-jier-hub-own="true"]')) {
             return true;
         }
-        for (const sel of this.builtinRules.hardProtectedSelectors || []) {
-            try {
-                if (el.matches(sel)) return true;
-            } catch {
-                // 忽略无效选择器
-            }
-        }
-        return false;
+        return this._matchesJoined(el, this._hardProtectedJoined, this.builtinRules.hardProtectedSelectors);
     }
 
     /**
@@ -131,14 +175,7 @@ export class BallDetector {
      */
     isStaticIgnored(el) {
         if (!el || el.nodeType !== 1) return true;
-        for (const sel of this.builtinRules.ignoreSelectors || []) {
-            try {
-                if (el.matches(sel) || el.closest(sel)) return true;
-            } catch {
-                // 忽略无效选择器
-            }
-        }
-        return false;
+        return this._closestJoined(el, this._ignoreJoined, this.builtinRules.ignoreSelectors);
     }
 
     /**
@@ -636,14 +673,7 @@ export class BallDetector {
      */
     isInsideProtectedSubtree(el) {
         if (!el || el.nodeType !== 1) return true;
-        for (const sel of PROTECTED_SUBTREE_SELECTORS) {
-            try {
-                if (el.matches(sel) || el.closest(sel)) return true;
-            } catch {
-                // 忽略无效选择器
-            }
-        }
-        return false;
+        return this._closestJoined(el, this._protectedSubtreeJoined, PROTECTED_SUBTREE_SELECTORS);
     }
 
     /**
@@ -729,11 +759,22 @@ export class BallDetector {
 
     /**
      * 启发式判断某元素是否为悬浮球/悬浮条候选对象
+     * 性能优化：先做 O(1) 的 position/display 过滤淘汰 99% 静态 DOM 节点，绝不对普通元素提前触发 buildFingerprint() 全页查询
      */
-    isFloatingBallCandidate(el, { relaxed = false, inShadow = false } = {}) {
+    isFloatingBallCandidate(el, { relaxed = false, inShadow = false, skipSavedLookup = false, precheckedStyle = null } = {}) {
         if (!el || el.nodeType !== 1 || !el.isConnected) return false;
         const shadowHost = this.getShadowHost(el);
         const insideShadow = inShadow || Boolean(shadowHost);
+
+        // 第 1 道极速 O(1) 过滤：先看定位方式与显示态，瞬间淘汰绝大多数普通排版节点（彻底消除手机端深度扫描卡顿）
+        const cs = precheckedStyle || window.getComputedStyle(el);
+        const pos = cs.position;
+        if (insideShadow) {
+            if (pos !== 'fixed') return false;
+        } else {
+            if (pos !== 'fixed' && pos !== 'absolute') return false;
+        }
+        if (cs.display === 'none') return false;
 
         if (shadowHost) {
             if (this.isBrowserExtensionShadow(shadowHost)) return false;
@@ -742,25 +783,15 @@ export class BallDetector {
         }
 
         // 命中规则库或已保存的旧档案：直接放行（绝不能因本插件自己施加的 pointer-events:none 或隐藏样式而误拒！）
-        if (this.matchRule(el) || this.isKnownSavedProfileElement(el)) return true;
-
-        // 防误抓护栏：排除位于已展开的对话框或大尺寸实心弹窗内部的关闭钮/子按钮
-        if (this.isInsideVisibleDialogOrLargePanel(el)) return false;
-
-        const cs = window.getComputedStyle(el);
-        if (cs.display === 'none') return false;
-
-        const pos = cs.position;
-        // Shadow DOM 内部严格要求 position: fixed，杜绝误抓小手机/面板内的普通排版按钮
-        if (insideShadow) {
-            if (pos !== 'fixed') return false;
-        } else {
-            if (pos !== 'fixed' && pos !== 'absolute') return false;
-        }
+        if (this.matchRule(el)) return true;
+        if (!skipSavedLookup && this.isKnownSavedProfileElement(el)) return true;
 
         const zNum = parseInt(cs.zIndex, 10);
         if (!insideShadow && pos === 'absolute' && (Number.isNaN(zNum) || zNum < (relaxed ? 8 : 10))) return false;
         if (cs.pointerEvents === 'none') return false;
+
+        // 防误抓护栏：排除位于已展开的对话框或大尺寸实心弹窗内部的关闭钮/子按钮
+        if (this.isInsideVisibleDialogOrLargePanel(el)) return false;
 
         const rect = el.getBoundingClientRect();
         const minSide = relaxed ? 18 : 20;
@@ -791,7 +822,7 @@ export class BallDetector {
     /**
      * 通用开放式 Shadow DOM 内部悬浮球扫描（带防误抓护栏与递归嵌套支持）
      */
-    collectShadowCandidates(hostEl, { relaxed = false, depth = 0 } = {}) {
+    collectShadowCandidates(hostEl, { relaxed = false, depth = 0, skipSavedLookup = false } = {}) {
         const found = [];
         if (!hostEl || !hostEl.shadowRoot || depth > 3) return found;
         if (this.isBrowserExtensionShadow(hostEl)) return found;
@@ -819,9 +850,9 @@ export class BallDetector {
         let cur = walker.nextNode();
         while (cur) {
             if (cur.shadowRoot) {
-                found.push(...this.collectShadowCandidates(cur, { relaxed, depth: depth + 1 }));
+                found.push(...this.collectShadowCandidates(cur, { relaxed, depth: depth + 1, skipSavedLookup }));
             }
-            if (this.isFloatingBallCandidate(cur, { relaxed, inShadow: true })) {
+            if (this.isFloatingBallCandidate(cur, { relaxed, inShadow: true, skipSavedLookup })) {
                 found.push(cur);
             }
             cur = walker.nextNode();
@@ -833,6 +864,7 @@ export class BallDetector {
      * 一键拾取全部悬浮球（用户显式触发的深度全页 + open Shadow DOM 扫描）：
      * - 穿透 open Shadow DOM 悬浮控件，并带防误抓护栏
      * - 自动重新抓回此前“归于自由（释放）”的球，但依然严格跳过“永久拉黑”项
+     * - 预编译剪枝 + 整棵跳过 display:none 隐藏面板，确保手机端毫秒级零卡顿
      */
     deepScanAndPickAll() {
         this.pruneDisconnected();
@@ -847,11 +879,24 @@ export class BallDetector {
             {
                 acceptNode: (node) => {
                     if (skipTags.has(node.tagName)) return NodeFilter.FILTER_REJECT;
-                    if (this.isInsideProtectedSubtree(node) || this.isStaticIgnored(node)) {
+                    if (node.hasAttribute('data-jier-hub-own') || node.hasAttribute('data-jier-ball-id')) {
                         return NodeFilter.FILTER_REJECT;
                     }
-                    if (node.hasAttribute('data-jier-ball-id')) {
+                    // 利用预编译合并选择器整棵剪枝受保护子树与忽略列表，避免子节点重复向上爬祖先链
+                    if (
+                        this._matchesJoined(node, this._protectedSubtreeJoined, PROTECTED_SUBTREE_SELECTORS) ||
+                        this._matchesJoined(node, this._ignoreJoined, this.builtinRules.ignoreSelectors)
+                    ) {
                         return NodeFilter.FILTER_REJECT;
+                    }
+                    // 未展开的隐藏面板/模态框整棵剪枝（带 shadowRoot 的宿主保留检查，已知规则球由后置规则直查兜底）
+                    if (!node.shadowRoot) {
+                        if (node.hasAttribute('hidden') || node.style?.display === 'none') {
+                            return NodeFilter.FILTER_REJECT;
+                        }
+                        if (window.getComputedStyle(node).display === 'none') {
+                            return NodeFilter.FILTER_REJECT;
+                        }
                     }
                     return NodeFilter.FILTER_ACCEPT;
                 },
@@ -861,10 +906,13 @@ export class BallDetector {
         let cur = walker.nextNode();
         while (cur) {
             if (cur.shadowRoot) {
-                rawCandidates.push(...this.collectShadowCandidates(cur, { relaxed: true }));
+                rawCandidates.push(...this.collectShadowCandidates(cur, { relaxed: true, skipSavedLookup: true }));
             }
-            if (!this.isHardProtected(cur) && this.isFloatingBallCandidate(cur, { relaxed: true })) {
-                rawCandidates.push(cur);
+            const cs = window.getComputedStyle(cur);
+            if (cs.position === 'fixed' || cs.position === 'absolute') {
+                if (this.isFloatingBallCandidate(cur, { relaxed: true, skipSavedLookup: true, precheckedStyle: cs })) {
+                    rawCandidates.push(cur);
+                }
             }
             cur = walker.nextNode();
         }

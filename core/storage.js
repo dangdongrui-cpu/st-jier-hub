@@ -35,6 +35,7 @@ function createDefaultDeviceLayout(isMobile) {
         launcherIdleScale: 0.72,
         launcherDockMode: 'native', // 'native'（默认近边吸附） | 'free'（自由停放） | 'snap'（强制自动贴边）
         launcherEdgeTuck: false,    // 贴边半埋（靠左/右屏边闲置时藏入一半，手机端首触先探出防误触）
+        panelPos: null,             // { xRatio: number, yRatio: number } | null（总控台窗口自定义位置，按端型独立记忆）
         items: {},
     };
 }
